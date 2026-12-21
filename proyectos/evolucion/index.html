@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Selección natural en directo</title>
+  <link rel="stylesheet" href="../../style.css">
+  <style>
+    .caja { max-width: 1180px; margin: 0 auto; padding: 48px 20px 80px; }
+    .volver { font-family: var(--mono); font-size: 13px; color: var(--suave); }
+    .lab { display: grid; grid-template-columns: 1fr 300px; gap: 20px; margin-top: 24px; align-items: start; }
+    @media (max-width: 960px) { .lab { grid-template-columns: 1fr; } }
+    .lienzo { position: relative; border: 2px solid var(--borde); border-radius: 12px; overflow: hidden; box-shadow: 5px 5px 0 var(--borde); }
+    #mundo { display: block; width: 100%; height: auto; cursor: pointer; }
+    #extincion { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(20,18,15,.6); color: #fff; font: 700 26px system-ui; text-align: center; }
+    .esc-info { margin-top: 14px; padding: 14px 16px; background: var(--card); border: 2px solid var(--borde); border-radius: 12px; }
+    .esc-info b { font-size: 16px; } .esc-info p { margin: 4px 0 0; color: var(--suave); font-size: 14px; }
+    .graficos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 14px; }
+    @media (max-width: 800px) { .graficos { grid-template-columns: 1fr; } }
+    .graf { background: var(--card); border: 2px solid var(--borde); border-radius: 12px; padding: 10px 12px; }
+    .graf h4 { margin: 0 0 6px; font: 600 12px var(--mono); color: var(--suave); }
+    .graf canvas { width: 100%; height: 120px; display: block; }
+    .leyenda { font: 11px var(--mono); color: var(--suave); margin-top: 4px; display: flex; gap: 10px; flex-wrap: wrap; }
+    .leyenda i { display: inline-block; width: 10px; height: 3px; margin-right: 4px; vertical-align: middle; }
+    .stats { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; margin-top: 14px; font: 12px var(--mono); color: var(--suave); }
+    @media (max-width: 800px) { .stats { grid-template-columns: repeat(4, 1fr); } }
+    .stats b { display: block; font: 700 18px system-ui; color: var(--tinta); }
+    .panel { background: var(--card); border: 2px solid var(--borde); border-radius: 12px; padding: 16px; font-size: 14px; }
+    .panel h3 { font: 12px var(--mono); text-transform: uppercase; letter-spacing: .1em; color: var(--acento); margin: 16px 0 8px; }
+    .panel h3:first-child { margin-top: 0; }
+    .fila { display: flex; flex-wrap: wrap; gap: 6px; }
+    .panel button, .panel select { font: 600 13px system-ui; padding: 7px 10px; cursor: pointer; background: transparent; color: var(--tinta); border: 1.5px solid var(--borde); border-radius: 8px; }
+    .panel button.activo { background: var(--tinta); color: var(--fondo); }
+    .ctl label { display: flex; justify-content: space-between; font-size: 13px; margin-top: 8px; }
+    .ctl label span { font-family: var(--mono); color: var(--suave); }
+    .ctl input[type=range] { width: 100%; accent-color: var(--acento); }
+    .chk { display: block; font-size: 13.5px; margin-top: 5px; }
+    .nota { font-size: 12px; color: var(--suave); line-height: 1.4; margin-top: 6px; }
+    .genes { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; }
+    #ficha { font-size: 13px; line-height: 1.5; }
+    .ciencia { margin-top: 56px; display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    @media (max-width: 800px) { .ciencia { grid-template-columns: 1fr; } }
+    .ciencia article { background: var(--card); border: 2px solid var(--borde); border-radius: 12px; padding: 20px 22px; }
+    .ciencia h2 { font-size: 20px; margin: 0 0 8px; } .ciencia p, .ciencia li { font-size: 15px; }
+    .ciencia .ancho { grid-column: 1 / -1; }
+    .formula { font-family: var(--mono); font-size: 13.5px; background: var(--fondo); border-radius: 8px; padding: 10px 12px; margin: 8px 0; overflow-x: auto; white-space: pre; }
+    .ref { font-size: 13px; color: var(--suave); }
+  </style>
+</head>
+<body>
+  <div class="caja">
+    <a class="volver" href="../../">← volver</a>
+    <p class="tag" style="margin-top:28px">evolución</p>
+    <h1 style="font-size:clamp(32px,6vw,54px)">Selección natural en directo</h1>
+    <p class="sub" style="max-width:760px">Criaturas con genes que se heredan con pequeños errores. Nadie las diseña: las que mejor se las apañan dejan más descendencia, y en unos minutos verás a la población cambiar delante de ti.</p>
+
+    <div class="lab">
+      <div>
+        <div class="lienzo"><canvas id="mundo"></canvas><div id="extincion" style="display:none">💀 Extinción<br><span style="font-size:15px;font-weight:400">Pulsa «Reiniciar» o cambia de escenario</span></div></div>
+        <div class="esc-info"><b id="esc-titulo"></b><p id="esc-texto"></p></div>
+        <div class="stats">
+          <div><b id="s-pob">0</b>población</div>
+          <div><b id="s-gen">0</b>generación máx.</div>
+          <div><b id="s-nac">0</b>nacimientos</div>
+          <div><b id="s-ham">0</b>muertes de hambre</div>
+          <div><b id="s-dep">0</b>cazadas</div>
+          <div><b id="s-aves">0</b>comidas por aves</div>
+          <div><b id="s-t">0</b>ticks</div>
+        </div>
+        <div class="graficos">
+          <div class="graf"><h4>Población y comida</h4><canvas id="g-pob" width="320" height="120"></canvas>
+            <div class="leyenda"><span><i style="background:#1d1b18"></i>criaturas</span><span><i style="background:#6cab4a"></i>comida</span></div></div>
+          <div class="graf"><h4>Genes medios de la población</h4><canvas id="g-genes" width="320" height="120"></canvas>
+            <div class="leyenda"><span><i style="background:#3a86ff"></i>vel. <b id="m-v"></b></span><span><i style="background:#2a9d8f"></i>tamaño <b id="m-s"></b></span><span><i style="background:#8d5bd6"></i>sentidos <b id="m-r"></b></span><span><i style="background:#6b655c"></i>color <b id="m-c"></b></span></div></div>
+          <div class="graf"><h4 id="nube-tit"></h4><canvas id="g-nube" width="320" height="120"></canvas></div>
+        </div>
+        <p class="nota">🖱️ Haz clic en una criatura para ver su ficha y su radio de sentidos. Clic en un hueco: echas un puñado de comida.</p>
+      </div>
+
+      <aside class="panel">
+        <h3>Escenario</h3>
+        <div class="fila">
+          <button data-esc="velocidad">⚡ Velocidad</button>
+          <button data-esc="tamano">🦖 Tamaño</button>
+          <button data-esc="polilla">🦋 Polilla</button>
+          <button data-esc="libre">🧬 Libre</button>
+        </div>
+        <div id="polilla-ctl" style="display:none;margin-top:8px">
+          <div class="fila"><button id="hollin">🏭 Revolución industrial</button><button id="limpio">🌿 Aire limpio</button></div>
+        </div>
+        <div class="fila" style="margin-top:8px"><button id="pausa">⏸ Pausa</button><button id="reiniciar">↺ Reiniciar</button></div>
+
+        <h3>Velocidad</h3>
+        <div class="fila"><button data-vel="1">×1</button><button data-vel="4" class="activo">×4</button><button data-vel="12">×12</button><button data-vel="30">×30</button></div>
+
+        <h3>Entorno</h3>
+        <div class="ctl"><label>Comida por tick <span id="v-comida"></span></label><input id="r-comida" type="range" min="0.1" max="3" step="0.05"></div>
+        <div class="ctl"><label>Aves (caza visual) <span id="v-aves"></span></label><input id="r-aves" type="range" min="0" max="3" step="0.1"></div>
+        <div class="ctl"><label>Tono del entorno <span id="v-fondo"></span></label><input id="r-fondo" type="range" min="0" max="1" step="0.01"></div>
+        <label class="chk"><input type="checkbox" id="c-dep"> Depredación entre criaturas</label>
+
+        <h3>Herencia</h3>
+        <div class="ctl"><label>Tasa de mutación <span id="v-mut"></span></label><input id="r-mut" type="range" min="0" max="0.3" step="0.01"></div>
+        <p class="nota">Genes que pueden mutar:</p>
+        <div class="genes">
+          <label class="chk"><input type="checkbox" id="g-v"> Velocidad</label>
+          <label class="chk"><input type="checkbox" id="g-s"> Tamaño</label>
+          <label class="chk"><input type="checkbox" id="g-r"> Sentidos</label>
+          <label class="chk"><input type="checkbox" id="g-c"> Color</label>
+        </div>
+
+        <h3>Ver</h3>
+        <label class="ctl" style="display:flex;justify-content:space-between;align-items:center;font-size:13px">Pintar por
+          <select id="pintar"><option value="v">velocidad</option><option value="s">tamaño</option><option value="r">sentidos</option><option value="c">color (gen)</option></select></label>
+        <label class="chk"><input type="checkbox" id="c-sent"> Mostrar radio de los sentidos</label>
+
+        <h3>Criatura seleccionada</h3>
+        <div id="ficha"><i>Haz clic en una criatura.</i></div>
+      </aside>
+    </div>
+
+    <section class="ciencia">
+      <article>
+        <h2>🧬 Los tres ingredientes</h2>
+        <p>Darwin y Wallace (1858) se dieron cuenta de que basta con tres cosas para que una población cambie sola:</p>
+        <ol>
+          <li><b>Variación:</b> los individuos son distintos.</li>
+          <li><b>Herencia:</b> los hijos se parecen a sus padres.</li>
+          <li><b>Supervivencia diferencial:</b> algunos rasgos ayudan a dejar más descendencia.</li>
+        </ol>
+        <p>Las mutaciones son <b>aleatorias</b>; la selección no. Aquí cada cría hereda los genes de su madre con un pequeño error gaussiano, y el entorno hace el resto.</p>
+      </article>
+
+      <article>
+        <h2>⚖️ No hay rasgo gratis</h2>
+        <p>Cada ventaja tiene un coste. Moverse cuesta energía cinética, que crece con la masa (∝ tamaño³) y con el cuadrado de la velocidad. Mantener los sentidos también cuesta:</p>
+        <div class="formula">gasto por tick = 0,006·s³·v² + 0,0025·r + 0,0015</div>
+        <p>Por eso la evolución no lleva al "superanimal", sino a <b>compromisos</b>: con comida abundante y sin depredadores ganan las criaturas pequeñas y eficientes. Con depredadores, ser grande vuelve a compensar.</p>
+      </article>
+
+      <article>
+        <h2>🦋 La polilla moteada</h2>
+        <p>Antes de la Revolución Industrial, casi todas las <i>Biston betularia</i> de Inglaterra eran claras y se camuflaban en los líquenes de los troncos. El hollín oscureció los árboles y, en pocas décadas, la forma oscura (<i>carbonaria</i>) llegó a dominar cerca de las ciudades. Con las leyes de aire limpio, a partir de los años 50, la tendencia se invirtió.</p>
+        <p>Los experimentos de Kettlewell en los años 50 y, sobre todo, el gran estudio de campo de Michael Majerus, publicado por Cook y colaboradores en 2012, confirmaron que la causa es la <b>caza de los pájaros</b>, que ven mejor las polillas que contrastan. En 2016 se identificó la mutación responsable: un elemento transponible en el gen <i>cortex</i>.</p>
+      </article>
+
+      <article>
+        <h2>🦖 Tamaño y depredación</h2>
+        <p>En nuestras pruebas, con la misma comida, el tamaño medio cae a 0,45 sin depredación, porque crecer solo cuesta. Con depredación se queda en torno a 0,8 y con mucha más variedad: unas criaturas crecen para cazar y otras se quedan pequeñas para gastar menos y escapar. Es un buen ejemplo de cómo un mismo rasgo puede ser ventaja o lastre según el entorno.</p>
+      </article>
+
+      <article class="ancho">
+        <h2>⚙️ Cómo funciona el modelo</h2>
+        <ul>
+          <li>Cada criatura tiene 4 genes: <b>velocidad</b>, <b>tamaño</b>, <b>sentidos</b> (radio de detección) y <b>color</b>.</li>
+          <li>Busca la comida o la presa más cercana dentro de su radio, huye de quien sea un 25 % más grande y, si no detecta nada, deambula al azar.</li>
+          <li>Al alcanzar 2,2 unidades de energía se divide en dos (reproducción asexual). La cría hereda los genes con una mutación gaussiana de la tasa elegida.</li>
+          <li>Muere si su energía llega a 0, si la cazan o si la captura un ave. Las aves atacan al azar, y la probabilidad de captura crece con el contraste entre el color de la presa y el del fondo: 3 % + 97 % · contraste^1,5.</li>
+        </ul>
+        <p class="ref"><b>Simplificaciones honestas:</b> no hay reproducción sexual ni recombinación, el entorno es un rectángulo sin estructura y los parámetros están elegidos para que los efectos se vean en minutos. Es un modelo didáctico que reproduce los mecanismos, no las cifras de ninguna especie real.</p>
+        <p class="ref">Referencias: Darwin, C. &amp; Wallace, A. R. (1858), <i>Journal of the Proceedings of the Linnean Society</i> · Kettlewell, H. B. D. (1955), <i>Heredity</i> · Cook, L. M., Grant, B. S., Saccheri, I. J. &amp; Mallet, J. (2012), "Selective bird predation on the peppered moth: the last experiment of Michael Majerus", <i>Biology Letters</i> · Van't Hof, A. E. et al. (2016), "The industrial melanism mutation in British peppered moths is a transposable element", <i>Nature</i>.</p>
+      </article>
+    </section>
+  </div>
+  <script type="module" src="app.js?v=1"></script>
+</body>
+</html>
