@@ -4,11 +4,6 @@ import * as THREE from "../atasco/three.module.min.js";
 import { OrbitControls } from "./OrbitControls.js";
 
 const $ = id => document.getElementById(id);
-const OVERPASS = window.__OVERPASS__ || [
-  "https://overpass-api.de/api/interpreter",
-  "https://overpass.kumi.systems/api/interpreter",
-  "https://overpass.private.coffee/api/interpreter",
-];
 const LUGARES = {
   "Donostia · Parte Vieja": [43.3236, -1.9853], "Bilbao · Guggenheim": [43.2687, -2.9340],
   "Gasteiz · Casco": [42.8483, -2.6727], "Pamplona · Casco": [42.8181, -1.6440],
@@ -16,8 +11,7 @@ const LUGARES = {
   "Nueva York · Midtown": [40.7549, -73.9840], "Venecia · San Marco": [45.4343, 12.3388],
 };
 // Anchura real aproximada de cada tipo de vía (m)
-const ANCHO_M = { motorway: 22, trunk: 18, primary: 14, secondary: 12, tertiary: 10, unclassified: 8,
-  residential: 8, living_street: 7, pedestrian: 7, service: 5 };
+const ANCHO_M = { motorway: 22, trunk: 18, primary: 14, secondary: 12, tertiary: 10, minor: 8, service: 5, pedestrian: 6 };
 
 const S = {
   centro: [43.3236, -1.9853], nombre: "Donostia", radio: 500, tam: 120, exag: 1.5, base: 3,
@@ -25,74 +19,9 @@ const S = {
 };
 
 // ---------- Descarga ----------
-// ---------- Descarga robusta de Overpass ----------
-// · Recorta la geometría al área pedida en el servidor: out geom(bbox)
-// · Si un servidor tarda, lanza el siguiente en paralelo (gana el primero)
-// · Detecta las páginas de error XML/HTML que Overpass devuelve con código 200
-// · Muestra segundos y MB descargados, y guarda el resultado en caché
-function bboxDe(lat, lon, r) {
-  const dLat = r / 110540, dLon = r / (111320 * Math.cos(lat * Math.PI / 180));
-  return `${(lat - dLat).toFixed(5)},${(lon - dLon).toFixed(5)},${(lat + dLat).toFixed(5)},${(lon + dLon).toFixed(5)}`;
-}
-
-async function overpassRapido(query, clave, onEstado, etiqueta = "datos") {
-  try {
-    const c = await caches.open("osm-cache-v1"), hit = await c.match("https://cache.local/" + encodeURIComponent(clave));
-    if (hit) { onEstado("Cargado desde la caché ⚡"); return await hit.json(); }
-  } catch (e) {}
-  const body = "data=" + encodeURIComponent(query);
-  const t0 = performance.now(); let bytes = 0, activos = 0, fin = false;
-  const ctrls = [];
-  const tick = setInterval(() => onEstado(`Descargando ${etiqueta} de OpenStreetMap… ${Math.round((performance.now() - t0) / 1000)} s` +
-    (bytes ? ` · ${(bytes / 1048576).toFixed(1)} MB` : " · esperando al servidor") + (activos > 1 ? ` · ${activos} servidores` : "")), 300);
-
-  const pedir = async (url) => {
-    const ctrl = new AbortController(); ctrls.push(ctrl); activos++;
-    const tm = setTimeout(() => ctrl.abort(), 120000);
-    try {
-      const res = await fetch(url, { method: "POST", body, signal: ctrl.signal, headers: { "Content-Type": "application/x-www-form-urlencoded" } });
-      if (res.status === 429) throw new Error("servidor saturado (429)");
-      if (res.status === 504) throw new Error("servidor sin respuesta a tiempo (504)");
-      if (!res.ok) throw new Error("HTTP " + res.status);
-      const reader = res.body.getReader(), dec = new TextDecoder(); let txt = "", n = 0;
-      for (;;) {
-        const { done, value } = await reader.read(); if (done) break;
-        n += value.length; if (n > bytes) bytes = n; txt += dec.decode(value, { stream: true });
-      }
-      txt += dec.decode();
-      if (/^\s*</.test(txt)) {                                    // página de error de Overpass
-        const m = txt.match(/(runtime error|Error)[^<]*?:\s*([^<]+)/i);
-        const msg = m ? m[2].trim() : "respuesta no válida";
-        throw new Error(/timed out|timeout/i.test(msg) ? "consulta demasiado pesada (tiempo agotado en el servidor)" :
-          /memory/i.test(msg) ? "consulta demasiado grande para el servidor" : msg.slice(0, 120));
-      }
-      const json = JSON.parse(txt);
-      if (json.remark && /error/i.test(json.remark) && !(json.elements || []).length) throw new Error(json.remark.slice(0, 120));
-      return { json, txt };
-    } finally { clearTimeout(tm); activos--; }
-  };
-
-  try {
-    // Arranque escalonado: servidor 1 ya; el 2 a los 8 s (o antes si el 1 falla); el 3 a los 16 s
-    const res = await new Promise((resolve, reject) => {
-      let pend = OVERPASS.length, errores = [], idx = 0;
-      const lanzar = () => {
-        if (fin || idx >= OVERPASS.length) return;
-        const url = OVERPASS[idx++];
-        pedir(url).then(r => { if (!fin) { fin = true; resolve(r); } })
-          .catch(e => { errores.push(e); lanzar(); if (--pend === 0 && !fin) reject(errores.find(x => x.name !== "AbortError") || errores[0]); });
-      };
-      lanzar(); setTimeout(lanzar, 8000); setTimeout(lanzar, 16000);
-    });
-    try { const c = await caches.open("osm-cache-v1"); await c.put("https://cache.local/" + encodeURIComponent(clave), new Response(res.txt, { headers: { "Content-Type": "application/json" } })); } catch (e) {}
-    return res.json;
-  } finally { fin = true; clearInterval(tick); ctrls.forEach(c => c.abort()); }
-}
-
-async function overpass(lat, lon, r) {
-  const a = `(around:${r},${lat},${lon})`;
-  const q = `[out:json][timeout:60];(way["building"]${a};way["highway"~"^(${Object.keys(ANCHO_M).join("|")})$"]${a};);out geom(${bboxDe(lat, lon, r)});`;
-  return overpassRapido(q, `maqueta|${lat.toFixed(4)}|${lon.toFixed(4)}|${r}`, estado, "edificios");
+// ---------- Datos: teselas vectoriales de OpenFreeMap (OpenMapTiles) ----------
+async function datosOSM(lat, lon, r) {
+  return Teselas.cargar(lat, lon, r, { capas: ["building", "transportation"], onEstado: estado });
 }
 
 // Elevación del terreno (Copernicus DEM ~90 m) vía Open-Meteo, en lotes de 100 puntos
@@ -119,27 +48,41 @@ async function elevaciones(lat, lon, r) {
 }
 
 // ---------- Construcción del modelo ----------
-function alturaEdificio(t, id) {
-  const h = parseFloat(t.height);
-  if (h > 0) return h;
-  const lv = parseFloat(t["building:levels"]);
-  if (lv > 0) return lv * 3.1 + 1;
-  const tipo = t.building, j = ((id * 2654435761) % 1000) / 1000;   // variación determinista
-  if (["house", "detached", "garage", "shed", "hut", "garages", "roof"].includes(tipo)) return 4 + j * 3;
-  if (["apartments", "residential", "office", "hotel", "commercial"].includes(tipo)) return 14 + j * 10;
-  if (["church", "cathedral"].includes(tipo)) return 22;
-  return 9 + j * 6;
+// Altura (m): OpenMapTiles trae render_height (de height o building:levels en OSM).
+// Cuando no hay dato, OpenMapTiles pone un valor por defecto; ahí estimamos por superficie
+// con una variación determinista para que la maqueta no quede plana.
+function alturaEdificio(p, areaM2, semilla) {
+  const h = +p.render_height || 0;
+  if (h > 0 && h !== 5) return h;
+  const j = (Math.sin(semilla * 12.9898) * 43758.5453) % 1, v = Math.abs(j);
+  if (areaM2 < 120) return 4 + v * 3;          // casas, garajes
+  if (areaM2 < 600) return 9 + v * 9;          // bloques pequeños
+  return 14 + v * 12;                          // bloques grandes, equipamientos
 }
 
 function construir() {
   const { osm, radio: R, tam, exag, base } = S;
   const s = (tam / 2) / R;                          // mm por metro
   const half = tam / 2;
-  const lat0 = S.centro[0], lon0 = S.centro[1];
-  const kx = 111320 * Math.cos(lat0 * Math.PI / 180), ky = 110540;
-  const P = g => g.map(p => [(p.lon - lon0) * kx * s, (p.lat - lat0) * ky * s]);   // mm, y = norte
   const circ = S.forma === "circulo" && !S.relieve;
   const dentro = ([x, y]) => circ ? x * x + y * y <= (half - 1) ** 2 : Math.abs(x) <= half - 1 && Math.abs(y) <= half - 1;
+  // Recorta el segmento a–b al borde de la maqueta (círculo o cuadrado). Devuelve null si queda fuera.
+  const recortar = (a, b) => {
+    const L = half - 1, dx = b[0] - a[0], dy = b[1] - a[1];
+    let t0 = 0, t1 = 1;
+    if (circ) {
+      const A = dx * dx + dy * dy, B = 2 * (a[0] * dx + a[1] * dy), C = a[0] * a[0] + a[1] * a[1] - L * L;
+      const D = B * B - 4 * A * C; if (A === 0 || D <= 0) return null;
+      const r = Math.sqrt(D); t0 = Math.max(0, (-B - r) / (2 * A)); t1 = Math.min(1, (-B + r) / (2 * A));
+    } else {
+      for (const [p, q] of [[-dx, a[0] + L], [dx, L - a[0]], [-dy, a[1] + L], [dy, L - a[1]]]) {   // Liang–Barsky
+        if (p === 0) { if (q < 0) return null; continue; }
+        const t = q / p; if (p < 0) t0 = Math.max(t0, t); else t1 = Math.min(t1, t);
+      }
+    }
+    if (t0 >= t1) return null;
+    return [[a[0] + dx * t0, a[1] + dy * t0], [a[0] + dx * t1, a[1] + dy * t1]];
+  };
 
   // Relieve: altura del terreno (mm sobre la cara superior de la base) en cualquier punto
   let terreno = () => 0;
@@ -163,36 +106,51 @@ function construir() {
   else { const g = new THREE.BoxGeometry(tam, tam, base); g.translate(0, 0, base / 2); partes.base.push(g); }
 
   let nEd = 0, nCa = 0;
-  for (const el of osm.elements) {
-    if (!el.geometry || el.geometry.length < 2) continue;
-    const t = el.tags || {};
-    if (t.building && el.geometry.some(p => !p)) continue;        // edificio recortado por el borde: fuera
-    const pts = P(el.geometry.map(p => p || { lat: NaN, lon: NaN }));   // NaN marca los cortes de las calles
+  const M = g => g.map(([x, y]) => [x * s, y * s]);          // metros → mm
+  const area2 = r => { let a = 0; for (let i = 0; i < r.length; i++) { const [x1, y1] = r[i], [x2, y2] = r[(i + 1) % r.length]; a += x1 * y2 - x2 * y1; } return a; };
+  const abrir = r => (r.length > 1 && r[0][0] === r[r.length - 1][0] && r[0][1] === r[r.length - 1][1]) ? r.slice(0, -1) : r;
 
-    if (t.building && S.edificios) {
-      if (pts.length < 4 || !pts.every(dentro)) continue;
-      const ring = pts.slice(0, -1);
-      let area = 0; for (let i = 0; i < ring.length; i++) { const [x1, y1] = ring[i], [x2, y2] = ring[(i + 1) % ring.length]; area += x1 * y2 - x2 * y1; }
-      if (Math.abs(area / 2) < 0.3) continue;                        // < 0,3 mm²: imprimible no es
-      if (area < 0) ring.reverse();
-      const zs = ring.map(([x, y]) => terreno(x, y)), z0 = Math.min(...zs), z1 = Math.max(...zs);
-      const h = Math.max(0.8, alturaEdificio(t, el.id) * s * exag) + (z1 - z0);
-      const g = new THREE.ExtrudeGeometry(new THREE.Shape(ring.map(([x, y]) => new THREE.Vector2(x, y))), { depth: h + 0.2, bevelEnabled: false });
-      g.translate(0, 0, base + z0 - 0.2);                            // 0,2 mm hundido para que se una a la base
-      partes.edificios.push(g); nEd++;
-    } else if (t.highway && S.calles) {
-      const w = Math.max(0.5, (ANCHO_M[t.highway] || 6) * s), hRoad = 0.6;
-      for (let i = 0; i < pts.length - 1; i++) {
-        const a = pts[i], b = pts[i + 1];
-        if (isNaN(a[0]) || isNaN(b[0]) || !dentro(a) || !dentro(b)) continue;
-        const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy);
-        if (len < 0.05) continue;
-        const za = terreno(...a), zb = terreno(...b);
-        const g = new THREE.BoxGeometry(len + w, w, hRoad + Math.abs(za - zb) + 0.2);   // +w: cubre las juntas
-        g.rotateZ(Math.atan2(dy, dx));
-        g.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, base + Math.min(za, zb) + (hRoad + Math.abs(za - zb) + 0.2) / 2 - 0.2);
-        partes.calles.push(g); nCa++;
-      }
+  if (S.edificios) for (const q of osm.poligonos) {
+    if (q.capa !== "building" || q.props.hide_3d) continue;
+    const anillos = q.anillos.map(r => abrir(M(r))).filter(r => r.length >= 3);
+    if (!anillos.length || !anillos[0].every(dentro)) continue;
+    let ext = anillos[0];
+    const aExt = area2(ext);
+    if (Math.abs(aExt / 2) < 0.3) continue;                        // < 0,3 mm²: no imprimible
+    if (aExt < 0) ext = ext.slice().reverse();                     // exterior antihorario
+    const shape = new THREE.Shape(ext.map(([x, y]) => new THREE.Vector2(x, y)));
+    for (const h of anillos.slice(1)) {                             // patios interiores
+      if (Math.abs(area2(h) / 2) < 0.5) continue;
+      const hh = area2(h) > 0 ? h.slice().reverse() : h;            // huecos horarios
+      shape.holes.push(new THREE.Path(hh.map(([x, y]) => new THREE.Vector2(x, y))));
+    }
+    const zs = ext.map(([x, y]) => terreno(x, y)), z0 = Math.min(...zs), z1 = Math.max(...zs);
+    const areaM2 = Math.abs(aExt / 2) / (s * s);
+    const h = Math.max(0.8, alturaEdificio(q.props, areaM2, ext[0][0] * 7 + ext[0][1]) * s * exag) + (z1 - z0);
+    const g = new THREE.ExtrudeGeometry(shape, { depth: h + 0.2, bevelEnabled: false });
+    g.translate(0, 0, base + z0 - 0.2);                             // 0,2 mm hundido para soldarse a la base
+    partes.edificios.push(g); nEd++;
+  }
+
+  if (S.calles) for (const l of osm.lineas) {
+    const p = l.props;
+    if (l.capa !== "transportation" || p.brunnel === "tunnel") continue;
+    const clase = p.class === "path" ? (p.subclass === "pedestrian" ? "pedestrian" : null) : p.class;
+    const anchoM = ANCHO_M[clase]; if (!anchoM) continue;
+    const w = Math.max(0.5, anchoM * s), hRoad = 0.6;
+    const pts = M(l.g);
+    for (let i = 0; i < pts.length - 1; i++) {
+      const seg = recortar(pts[i], pts[i + 1]); if (!seg) continue;
+      const [a, b] = seg;
+      const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy);
+      if (len < 0.05) continue;
+      const za = terreno(...a), zb = terreno(...b), alto = hRoad + Math.abs(za - zb) + 0.2;
+      // +w cubre las juntas entre tramos; en el borde de la maqueta acortamos para no sobresalir
+      const ext = (dentro(pts[i]) && dentro(pts[i + 1])) ? w : 0;
+      const g = new THREE.BoxGeometry(len + ext, w, alto);
+      g.rotateZ(Math.atan2(dy, dx));
+      g.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, base + Math.min(za, zb) + alto / 2 - 0.2);
+      partes.calles.push(g); nCa++;
     }
   }
   return { partes, nEd, nCa };
@@ -227,7 +185,7 @@ function stl(geoms) {
   let n = 0; const list = geoms.map(g => g.index ? g.toNonIndexed() : g);
   for (const g of list) n += g.attributes.position.count / 3;
   const buf = new ArrayBuffer(84 + n * 50), dv = new DataView(buf);
-  const head = "Tu ciudad en 3D - erik-fustes.github.io - datos (c) OpenStreetMap contributors";
+  const head = "Tu ciudad en 3D - erik-fustes.github.io - (c) OpenStreetMap contributors, OpenMapTiles";
   for (let i = 0; i < 80; i++) dv.setUint8(i, i < head.length ? head.charCodeAt(i) : 32);
   dv.setUint32(80, n, true);
   let o = 84; const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), nr = new THREE.Vector3(), e1 = new THREE.Vector3();
@@ -316,7 +274,7 @@ async function cargar(desdeMapa = true) {
   }
   $("gen").disabled = true;
   try {
-    S.osm = window.__MOCK__ || await overpass(...S.centro, S.radio);
+    S.osm = await datosOSM(...S.centro, S.radio);
     S.elev = null;
     if (S.relieve) {
       try { S.elev = await elevaciones(...S.centro, S.radio); }
