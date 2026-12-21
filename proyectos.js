@@ -5,6 +5,14 @@
 
 const PROYECTOS = [
   {
+    titulo: "¿Existe este pueblo?",
+    descripcion: "¿Municipio real de España o invento de un algoritmo? Adivina. Más difícil de lo que parece.",
+    emoji: "🪧",
+    url: "proyectos/existe/",
+    etiquetas: ["juego", "datos", "js"],
+    fecha: "2026-12-21",
+  },
+  {
     titulo: "¿Qué hago hoy?",
     descripcion: "Un generador de planes para cuando estás aburrido. Ironía incluida.",
     emoji: "🎲",

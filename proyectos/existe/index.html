@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>¿Existe este pueblo?</title>
+  <link rel="stylesheet" href="../../style.css">
+  <style>
+    .caja { max-width: 680px; margin: 0 auto; padding: 56px 24px 72px; text-align: center; }
+    .volver { font-family: var(--mono); font-size: 13px; color: var(--suave); }
+    .marcador { display: flex; justify-content: center; gap: 28px; font-family: var(--mono); font-size: 13px; color: var(--suave); margin: 8px 0 28px; }
+    .marcador b { display: block; font-size: 26px; color: var(--tinta); font-family: system-ui, sans-serif; }
+    .cartel {
+      position: relative; margin: 0 auto 28px; padding: 34px 24px; max-width: 520px;
+      background: #f2f2ee; color: #1d1b18; border: 5px solid #1d1b18; border-radius: 10px;
+      box-shadow: 0 0 0 4px #f2f2ee, 0 0 0 7px #1d1b18, 8px 10px 0 7px rgba(0,0,0,.25);
+    }
+    .cartel::before, .cartel::after { content: ""; position: absolute; top: 50%; width: 10px; height: 10px; border-radius: 50%; background: #1d1b18; transform: translateY(-50%); }
+    .cartel::before { left: 12px; } .cartel::after { right: 12px; }
+    #nombre { font-size: clamp(28px, 6.5vw, 46px); font-weight: 800; line-height: 1.1; letter-spacing: -.01em; }
+    #nombre.entra { animation: entra .35s cubic-bezier(.2,1.6,.4,1); }
+    @keyframes entra { from { transform: scale(.7); opacity: 0; } }
+    .botones { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+    .btn {
+      font: 700 18px system-ui, sans-serif; padding: 14px 26px; cursor: pointer; min-width: 190px;
+      border: 2px solid var(--borde); border-radius: 12px; box-shadow: 4px 4px 0 var(--borde);
+    }
+    .btn:active { transform: translate(3px,3px); box-shadow: 1px 1px 0 var(--borde); }
+    .btn.si { background: #2e7d4f; color: #fff; }
+    .btn.no { background: var(--acento); color: #fff; }
+    .btn.sig { background: var(--tinta); color: var(--fondo); }
+    .resultado { min-height: 0; margin: 0 auto 20px; max-width: 520px; padding: 0 18px; border-radius: 12px; }
+    .resultado.ok, .resultado.mal { padding: 18px; border: 2px solid var(--borde); background: var(--card); }
+    .resultado.ok { box-shadow: 4px 4px 0 #2e7d4f; }
+    .resultado.mal { box-shadow: 4px 4px 0 var(--acento); }
+    .veredicto { font-size: 22px; font-weight: 800; }
+    .resultado p { margin: 6px 0 10px; }
+    .resultado a { font-family: var(--mono); font-size: 13px; color: var(--tinta); }
+    .ayuda { font-family: var(--mono); font-size: 12px; color: var(--suave); margin-top: 26px; }
+    #cargando { color: var(--suave); padding: 40px 0; }
+  </style>
+</head>
+<body>
+  <div class="caja">
+    <a class="volver" href="../../">← volver</a>
+    <p class="tag" style="margin-top:32px">geografía o alucinación</p>
+    <h1 style="font-size:clamp(34px,7vw,56px)">¿Existe este pueblo?</h1>
+    <p class="sub" style="margin:0 auto">Algunos son municipios reales de España. Otros se los ha inventado un algoritmo. ¿Sabes distinguirlos?</p>
+
+    <p id="cargando">Descargando municipios de Wikidata…</p>
+
+    <div id="juego" style="display:none">
+      <div class="marcador">
+        <div><b id="racha">0</b>racha</div>
+        <div><b id="record">0</b>récord</div>
+        <div><b id="pct">–</b>aciertos</div>
+      </div>
+
+      <div class="cartel"><div id="nombre"></div></div>
+
+      <div class="resultado" id="resultado"></div>
+
+      <div class="botones" id="botones">
+        <button class="btn si" id="si">✅ Existe</button>
+        <button class="btn no" id="no">🤖 Inventado</button>
+      </div>
+      <div class="botones"><button class="btn sig" id="siguiente" style="display:none">Siguiente →</button></div>
+
+      <p class="ayuda">Teclado: ← existe · → inventado · Enter siguiente<br>
+        <span id="total"></span> municipios reales · datos de Wikidata</p>
+    </div>
+  </div>
+  <script src="juego.js"></script>
+</body>
+</html>
