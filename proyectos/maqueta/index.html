@@ -5,10 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Tu ciudad en 3D — maqueta imprimible</title>
   <link rel="stylesheet" href="../../style.css">
+  <link rel="stylesheet" href="../../lib/leaflet/leaflet.css">
   <style>
     .caja { max-width: 1180px; margin: 0 auto; padding: 48px 20px 80px; }
     .volver { font-family: var(--mono); font-size: 13px; color: var(--suave); }
-    .taller { display: grid; grid-template-columns: 330px 1fr; gap: 24px; margin-top: 28px; align-items: start; }
+    .taller { display: grid; grid-template-columns: 370px 1fr; gap: 24px; margin-top: 28px; align-items: start; }
     @media (max-width: 900px) { .taller { grid-template-columns: 1fr; } }
     .panel { background: var(--card); border: 2px solid var(--borde); border-radius: 12px; padding: 18px; font-size: 14px; }
     .panel h3 { font-size: 12px; font-family: var(--mono); text-transform: uppercase; letter-spacing: .1em; color: var(--acento); margin: 18px 0 8px; }
@@ -25,6 +26,8 @@
     .ctl input[type=range] { width: 100%; accent-color: var(--acento); }
     .chk { display: block; font-size: 13.5px; margin-top: 6px; }
     .nota { font-size: 12px; color: var(--suave); line-height: 1.4; margin-top: 6px; }
+    .panel button.dibujar { width: 100%; margin-top: 8px; padding: 11px; font-size: 15px; background: var(--tinta); color: var(--fondo); }
+    .panel button.dibujar.pendiente { background: var(--acento); color: #fff; }
     .estado { font-size: 12.5px; color: var(--suave); margin-top: 10px; min-height: 18px; }
     .estado.error { color: #c0392b; }
     .descargas { display: grid; gap: 6px; }
@@ -50,14 +53,15 @@
 
     <div class="taller">
       <aside class="panel">
-        <h3>Lugar</h3>
-        <form id="buscar"><input type="text" id="q" placeholder="Barrio, plaza, monumento…"><button type="submit">Buscar</button></form>
-        <div class="fila" id="lugares" style="margin-top:8px"></div>
-        <div class="ctl"><label>Radio <span id="v-radio"></span></label><input id="radio" type="range" min="150" max="1500" step="50" value="500"></div>
-        <p class="nota">Más de ~800 m en centros urbanos densos genera archivos muy pesados.</p>
+        <h3>1 · Elige la zona</h3>
+        <form id="buscar"><input type="text" id="q" placeholder="Barrio, plaza, monumento…"><button type="submit">Ir</button></form>
+        <div id="mapa" style="height:300px;margin-top:8px"></div>
+        <p class="nota">Arrastra y haz zoom: lo que queda dentro del marco se convierte en maqueta. Zona actual: <b id="v-radio">–</b> de radio (máx. 1,5 km).</p>
+        <button id="gen" class="dibujar">🏗️ Generar esta zona</button>
         <div class="estado" id="estado"></div>
+        <div class="fila" id="lugares" style="margin-top:8px"></div>
 
-        <h3>Maqueta</h3>
+        <h3>2 · Maqueta</h3>
         <div class="fila">
           <button data-forma="circulo" class="activo">◯ Redonda</button>
           <button data-forma="cuadrado">▢ Cuadrada</button>
@@ -70,7 +74,7 @@
         <label class="chk"><input type="checkbox" id="c-relieve"> Relieve del terreno ⛰️</label>
         <p class="nota" id="nota-relieve" style="display:none">Con relieve la maqueta es cuadrada. Elevación: modelo Copernicus de ~90 m de resolución, vía Open-Meteo.</p>
 
-        <h3>Descargar STL</h3>
+        <h3>3 · Descargar STL</h3>
         <div class="descargas">
           <button class="prin" id="d-todo">⬇ Maqueta completa</button>
           <div class="fila">
@@ -80,7 +84,6 @@
           </div>
         </div>
         <p class="nota">Las piezas sueltas comparten origen de coordenadas: impórtalas juntas en el laminador y asigna un filamento a cada una para imprimir en varios colores.</p>
-        <button id="gen" style="display:none"></button>
       </aside>
 
       <div>
@@ -117,6 +120,8 @@
       </article>
     </section>
   </div>
+  <script src="../../lib/leaflet/leaflet.js"></script>
+  <script src="../../lib/selector-zona.js"></script>
   <script type="module" src="maqueta.js"></script>
 </body>
 </html>

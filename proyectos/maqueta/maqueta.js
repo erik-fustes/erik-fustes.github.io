@@ -4,7 +4,7 @@ import * as THREE from "../atasco/three.module.min.js";
 import { OrbitControls } from "./OrbitControls.js";
 
 const $ = id => document.getElementById(id);
-const OVERPASS = [
+const OVERPASS = window.__OVERPASS__ || [
   "https://overpass-api.de/api/interpreter",
   "https://overpass.kumi.systems/api/interpreter",
   "https://overpass.private.coffee/api/interpreter",
@@ -25,22 +25,74 @@ const S = {
 };
 
 // ---------- Descarga ----------
+// ---------- Descarga robusta de Overpass ----------
+// · Recorta la geometría al área pedida en el servidor: out geom(bbox)
+// · Si un servidor tarda, lanza el siguiente en paralelo (gana el primero)
+// · Detecta las páginas de error XML/HTML que Overpass devuelve con código 200
+// · Muestra segundos y MB descargados, y guarda el resultado en caché
+function bboxDe(lat, lon, r) {
+  const dLat = r / 110540, dLon = r / (111320 * Math.cos(lat * Math.PI / 180));
+  return `${(lat - dLat).toFixed(5)},${(lon - dLon).toFixed(5)},${(lat + dLat).toFixed(5)},${(lon + dLon).toFixed(5)}`;
+}
+
+async function overpassRapido(query, clave, onEstado, etiqueta = "datos") {
+  try {
+    const c = await caches.open("osm-cache-v1"), hit = await c.match("https://cache.local/" + encodeURIComponent(clave));
+    if (hit) { onEstado("Cargado desde la caché ⚡"); return await hit.json(); }
+  } catch (e) {}
+  const body = "data=" + encodeURIComponent(query);
+  const t0 = performance.now(); let bytes = 0, activos = 0, fin = false;
+  const ctrls = [];
+  const tick = setInterval(() => onEstado(`Descargando ${etiqueta} de OpenStreetMap… ${Math.round((performance.now() - t0) / 1000)} s` +
+    (bytes ? ` · ${(bytes / 1048576).toFixed(1)} MB` : " · esperando al servidor") + (activos > 1 ? ` · ${activos} servidores` : "")), 300);
+
+  const pedir = async (url) => {
+    const ctrl = new AbortController(); ctrls.push(ctrl); activos++;
+    const tm = setTimeout(() => ctrl.abort(), 120000);
+    try {
+      const res = await fetch(url, { method: "POST", body, signal: ctrl.signal, headers: { "Content-Type": "application/x-www-form-urlencoded" } });
+      if (res.status === 429) throw new Error("servidor saturado (429)");
+      if (res.status === 504) throw new Error("servidor sin respuesta a tiempo (504)");
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const reader = res.body.getReader(), dec = new TextDecoder(); let txt = "", n = 0;
+      for (;;) {
+        const { done, value } = await reader.read(); if (done) break;
+        n += value.length; if (n > bytes) bytes = n; txt += dec.decode(value, { stream: true });
+      }
+      txt += dec.decode();
+      if (/^\s*</.test(txt)) {                                    // página de error de Overpass
+        const m = txt.match(/(runtime error|Error)[^<]*?:\s*([^<]+)/i);
+        const msg = m ? m[2].trim() : "respuesta no válida";
+        throw new Error(/timed out|timeout/i.test(msg) ? "consulta demasiado pesada (tiempo agotado en el servidor)" :
+          /memory/i.test(msg) ? "consulta demasiado grande para el servidor" : msg.slice(0, 120));
+      }
+      const json = JSON.parse(txt);
+      if (json.remark && /error/i.test(json.remark) && !(json.elements || []).length) throw new Error(json.remark.slice(0, 120));
+      return { json, txt };
+    } finally { clearTimeout(tm); activos--; }
+  };
+
+  try {
+    // Arranque escalonado: servidor 1 ya; el 2 a los 8 s (o antes si el 1 falla); el 3 a los 16 s
+    const res = await new Promise((resolve, reject) => {
+      let pend = OVERPASS.length, errores = [], idx = 0;
+      const lanzar = () => {
+        if (fin || idx >= OVERPASS.length) return;
+        const url = OVERPASS[idx++];
+        pedir(url).then(r => { if (!fin) { fin = true; resolve(r); } })
+          .catch(e => { errores.push(e); lanzar(); if (--pend === 0 && !fin) reject(errores.find(x => x.name !== "AbortError") || errores[0]); });
+      };
+      lanzar(); setTimeout(lanzar, 8000); setTimeout(lanzar, 16000);
+    });
+    try { const c = await caches.open("osm-cache-v1"); await c.put("https://cache.local/" + encodeURIComponent(clave), new Response(res.txt, { headers: { "Content-Type": "application/json" } })); } catch (e) {}
+    return res.json;
+  } finally { fin = true; clearInterval(tick); ctrls.forEach(c => c.abort()); }
+}
+
 async function overpass(lat, lon, r) {
   const a = `(around:${r},${lat},${lon})`;
-  const q = `[out:json][timeout:90];(way["building"]${a};way["highway"~"^(${Object.keys(ANCHO_M).join("|")})$"]${a};);out geom;`;
-  let last;
-  for (const url of OVERPASS) {
-    try {
-      estado(`Descargando edificios de OpenStreetMap (${new URL(url).host})…`);
-      const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 100000);
-      const res = await fetch(url, { method: "POST", body: "data=" + encodeURIComponent(q), signal: ctrl.signal,
-        headers: { "Content-Type": "application/x-www-form-urlencoded" } });
-      clearTimeout(t);
-      if (!res.ok) throw new Error("HTTP " + res.status);
-      return await res.json();
-    } catch (e) { last = e; }
-  }
-  throw last;
+  const q = `[out:json][timeout:60];(way["building"]${a};way["highway"~"^(${Object.keys(ANCHO_M).join("|")})$"]${a};);out geom(${bboxDe(lat, lon, r)});`;
+  return overpassRapido(q, `maqueta|${lat.toFixed(4)}|${lon.toFixed(4)}|${r}`, estado, "edificios");
 }
 
 // Elevación del terreno (Copernicus DEM ~90 m) vía Open-Meteo, en lotes de 100 puntos
@@ -114,7 +166,8 @@ function construir() {
   for (const el of osm.elements) {
     if (!el.geometry || el.geometry.length < 2) continue;
     const t = el.tags || {};
-    const pts = P(el.geometry);
+    if (t.building && el.geometry.some(p => !p)) continue;        // edificio recortado por el borde: fuera
+    const pts = P(el.geometry.map(p => p || { lat: NaN, lon: NaN }));   // NaN marca los cortes de las calles
 
     if (t.building && S.edificios) {
       if (pts.length < 4 || !pts.every(dentro)) continue;
@@ -131,7 +184,7 @@ function construir() {
       const w = Math.max(0.5, (ANCHO_M[t.highway] || 6) * s), hRoad = 0.6;
       for (let i = 0; i < pts.length - 1; i++) {
         const a = pts[i], b = pts[i + 1];
-        if (!dentro(a) || !dentro(b)) continue;
+        if (isNaN(a[0]) || isNaN(b[0]) || !dentro(a) || !dentro(b)) continue;
         const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy);
         if (len < 0.05) continue;
         const za = terreno(...a), zb = terreno(...b);
@@ -252,7 +305,15 @@ function mergeSimple(geoms) {
 // ---------- Interfaz ----------
 function estado(t, err) { const e = $("estado"); e.textContent = t || ""; e.className = "estado" + (err ? " error" : ""); }
 
-async function cargar() {
+let ultimo = null;
+async function cargar(desdeMapa = true) {
+  if (desdeMapa && sel) {
+    const z = sel.zona();
+    if (!z.valido) { estado(z.motivo, true); return; }
+    S.centro = z.centro; S.radio = z.radio; ultimo = z; $("gen").classList.remove("pendiente");
+    fetch(`https://nominatim.openstreetmap.org/reverse?format=json&zoom=14&accept-language=es&lat=${S.centro[0]}&lon=${S.centro[1]}`)
+      .then(r => r.json()).then(j => { const a = j.address || {}; S.nombre = a.suburb || a.neighbourhood || a.city || a.town || a.village || S.nombre; }).catch(() => {});
+  }
   $("gen").disabled = true;
   try {
     S.osm = window.__MOCK__ || await overpass(...S.centro, S.radio);
@@ -267,9 +328,20 @@ async function cargar() {
   } finally { $("gen").disabled = false; }
 }
 
+// Mapa para elegir la zona (lo que queda dentro del marco es lo que se imprime)
+const sel = window.SelectorZona ? SelectorZona({
+  el: $("mapa"), centro: S.centro, zoom: 15.25, forma: "circulo", min: 120, max: 1500,
+  onCambio: z => {
+    $("v-radio").textContent = z.radio >= 1000 ? (z.radio / 1000).toFixed(1) + " km" : z.radio + " m";
+    const cambiado = !ultimo || Math.abs(z.radio - ultimo.radio) > z.radio * 0.03 ||
+      Math.hypot((z.centro[0] - ultimo.centro[0]) * 110540, (z.centro[1] - ultimo.centro[1]) * 80000) > z.radio * 0.03;
+    $("gen").classList.toggle("pendiente", z.valido && cambiado);
+  },
+}) : null;
+
 for (const [nom, c] of Object.entries(LUGARES)) {
   const b = document.createElement("button"); b.textContent = nom;
-  b.onclick = () => { S.centro = c; S.nombre = nom.split(" · ")[0]; $("q").value = nom; cargar(); };
+  b.onclick = () => { sel.irA(c[0], c[1], 15.25); S.nombre = nom.split(" · ")[0]; $("q").value = nom; setTimeout(() => cargar(), 50); };
   $("lugares").appendChild(b);
 }
 $("buscar").onsubmit = async e => {
@@ -278,10 +350,11 @@ $("buscar").onsubmit = async e => {
   try {
     const r = await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&q=" + encodeURIComponent(q));
     const j = await r.json(); if (!j[0]) throw 0;
-    S.centro = [+j[0].lat, +j[0].lon]; S.nombre = j[0].display_name.split(",")[0]; cargar();
+    sel.irA(+j[0].lat, +j[0].lon, 15.5);
+    estado("Ajusta el encuadre y pulsa «Generar esta zona».");
   } catch { estado("No encuentro ese lugar.", true); }
 };
-$("gen").onclick = cargar;
+$("gen").onclick = () => cargar();
 
 const slider = (id, key, fmt, recarga) => {
   const el = $(id), out = $("v-" + id);
@@ -289,19 +362,20 @@ const slider = (id, key, fmt, recarga) => {
   if (recarga) el.onchange = cargar;
   out.textContent = fmt(+el.value); S[key] = +el.value;
 };
-slider("radio", "radio", v => v + " m", true);
 slider("tam", "tam", v => v + " mm");
 slider("exag", "exag", v => "×" + v.toFixed(1));
 slider("base", "base", v => v + " mm");
 document.querySelectorAll("[data-forma]").forEach(b => b.onclick = () => {
-  S.forma = b.dataset.forma; document.querySelectorAll("[data-forma]").forEach(x => x.classList.toggle("activo", x === b)); mostrar();
+  S.forma = b.dataset.forma; document.querySelectorAll("[data-forma]").forEach(x => x.classList.toggle("activo", x === b));
+  sel && sel.setForma(S.forma === "circulo" && !S.relieve ? "circulo" : "cuadrado"); mostrar();
 });
 $("c-calles").onchange = e => { S.calles = e.target.checked; mostrar(); };
 $("c-edif").onchange = e => { S.edificios = e.target.checked; mostrar(); };
 $("c-relieve").onchange = e => {
   S.relieve = e.target.checked;
+  sel && sel.setForma(S.forma === "circulo" && !S.relieve ? "circulo" : "cuadrado");
   $("nota-relieve").style.display = S.relieve ? "" : "none";
-  if (S.relieve && !S.elev) cargar(); else mostrar();
+  if (S.relieve && !S.elev) cargar(false); else mostrar();
 };
 
 // Descargas
@@ -313,6 +387,6 @@ $("d-calles").onclick = () => modelo && modelo.partes.calles.length && bajar(stl
 $("d-edif").onclick = () => modelo && bajar(stl(modelo.partes.edificios), nombre("-edificios"));
 
 resize();
-cargar();
+setTimeout(() => cargar(), 100);
 // (prueba) window.__stl permite exportar desde la consola
 window.__stl = () => modelo && stl([...modelo.partes.base, ...modelo.partes.calles, ...modelo.partes.edificios]);

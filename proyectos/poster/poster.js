@@ -2,7 +2,7 @@
 (() => {
   const $ = id => document.getElementById(id);
 
-  const OVERPASS = [
+  const OVERPASS = window.__OVERPASS__ || [
     "https://overpass-api.de/api/interpreter",
     "https://overpass.kumi.systems/api/interpreter",
     "https://overpass.private.coffee/api/interpreter",
@@ -33,51 +33,107 @@
   };
 
   const S = {
-    centro: [43.3183, -1.9812], nombre: "Donostia", sub: "", radio: 2000, detalle: "todas",
+    centro: [43.3183, -1.9812], nombre: "Donostia", sub: "", radio: 1500, detalle: "normal",
     tema: "papel", forma: "circulo", fuente: "sans", grosor: 1, datos: null,
   };
 
   // ---------- Descarga de datos ----------
+  const NIVELES = {
+    basico: "motorway|motorway_link|trunk|trunk_link|primary|primary_link|secondary|secondary_link|tertiary|tertiary_link",
+    normal: "motorway|motorway_link|trunk|trunk_link|primary|primary_link|secondary|secondary_link|tertiary|tertiary_link|unclassified|residential|living_street|pedestrian",
+    maximo: Object.keys(ANCHO).join("|"),
+  };
   function consulta(lat, lon, r, detalle) {
-    const vias = detalle === "principales"
-      ? "motorway|motorway_link|trunk|trunk_link|primary|primary_link|secondary|secondary_link|tertiary|tertiary_link|unclassified|residential|living_street|pedestrian"
-      : Object.keys(ANCHO).join("|");
     const a = `(around:${r},${lat},${lon})`;
-    return `[out:json][timeout:90];
+    return `[out:json][timeout:60];
 (
-  way["highway"~"^(${vias})$"]${a};
-  way["waterway"~"^(river|canal|stream)$"]${a};
+  way["highway"~"^(${NIVELES[detalle] || NIVELES.normal})$"]${a};
+  way["waterway"~"^(river|canal)$"]${a};
   way["natural"="water"]${a};
   relation["natural"="water"]${a};
   way["waterway"="riverbank"]${a};
-  way["leisure"~"^(park|garden)$"]${a};
-  way["landuse"~"^(grass|forest|recreation_ground)$"]${a};
+  way["leisure"="park"]${a};
   way["railway"="rail"]${a};
 );
-out geom;`;
+out geom(${bboxDe(lat, lon, r)});`;
+  }
+
+  // ---------- Descarga robusta de Overpass ----------
+  // · Recorta la geometría al área pedida en el servidor: out geom(bbox)
+  // · Si un servidor tarda, lanza el siguiente en paralelo (gana el primero)
+  // · Detecta las páginas de error XML/HTML que Overpass devuelve con código 200
+  // · Muestra segundos y MB descargados, y guarda el resultado en caché
+  function bboxDe(lat, lon, r) {
+    const dLat = r / 110540, dLon = r / (111320 * Math.cos(lat * Math.PI / 180));
+    return `${(lat - dLat).toFixed(5)},${(lon - dLon).toFixed(5)},${(lat + dLat).toFixed(5)},${(lon + dLon).toFixed(5)}`;
+  }
+
+  async function overpassRapido(query, clave, onEstado, etiqueta = "datos") {
+    try {
+      const c = await caches.open("osm-cache-v1"), hit = await c.match("https://cache.local/" + encodeURIComponent(clave));
+      if (hit) { onEstado("Cargado desde la caché ⚡"); return await hit.json(); }
+    } catch (e) {}
+    const body = "data=" + encodeURIComponent(query);
+    const t0 = performance.now(); let bytes = 0, activos = 0, fin = false;
+    const ctrls = [];
+    const tick = setInterval(() => onEstado(`Descargando ${etiqueta} de OpenStreetMap… ${Math.round((performance.now() - t0) / 1000)} s` +
+      (bytes ? ` · ${(bytes / 1048576).toFixed(1)} MB` : " · esperando al servidor") + (activos > 1 ? ` · ${activos} servidores` : "")), 300);
+
+    const pedir = async (url) => {
+      const ctrl = new AbortController(); ctrls.push(ctrl); activos++;
+      const tm = setTimeout(() => ctrl.abort(), 120000);
+      try {
+        const res = await fetch(url, { method: "POST", body, signal: ctrl.signal, headers: { "Content-Type": "application/x-www-form-urlencoded" } });
+        if (res.status === 429) throw new Error("servidor saturado (429)");
+        if (res.status === 504) throw new Error("servidor sin respuesta a tiempo (504)");
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const reader = res.body.getReader(), dec = new TextDecoder(); let txt = "", n = 0;
+        for (;;) {
+          const { done, value } = await reader.read(); if (done) break;
+          n += value.length; if (n > bytes) bytes = n; txt += dec.decode(value, { stream: true });
+        }
+        txt += dec.decode();
+        if (/^\s*</.test(txt)) {                                    // página de error de Overpass
+          const m = txt.match(/(runtime error|Error)[^<]*?:\s*([^<]+)/i);
+          const msg = m ? m[2].trim() : "respuesta no válida";
+          throw new Error(/timed out|timeout/i.test(msg) ? "consulta demasiado pesada (tiempo agotado en el servidor)" :
+            /memory/i.test(msg) ? "consulta demasiado grande para el servidor" : msg.slice(0, 120));
+        }
+        const json = JSON.parse(txt);
+        if (json.remark && /error/i.test(json.remark) && !(json.elements || []).length) throw new Error(json.remark.slice(0, 120));
+        return { json, txt };
+      } finally { clearTimeout(tm); activos--; }
+    };
+
+    try {
+      // Arranque escalonado: servidor 1 ya; el 2 a los 8 s (o antes si el 1 falla); el 3 a los 16 s
+      const res = await new Promise((resolve, reject) => {
+        let pend = OVERPASS.length, errores = [], idx = 0;
+        const lanzar = () => {
+          if (fin || idx >= OVERPASS.length) return;
+          const url = OVERPASS[idx++];
+          pedir(url).then(r => { if (!fin) { fin = true; resolve(r); } })
+            .catch(e => { errores.push(e); lanzar(); if (--pend === 0 && !fin) reject(errores.find(x => x.name !== "AbortError") || errores[0]); });
+        };
+        lanzar(); setTimeout(lanzar, 8000); setTimeout(lanzar, 16000);
+      });
+      try { const c = await caches.open("osm-cache-v1"); await c.put("https://cache.local/" + encodeURIComponent(clave), new Response(res.txt, { headers: { "Content-Type": "application/json" } })); } catch (e) {}
+      return res.json;
+    } finally { fin = true; clearInterval(tick); ctrls.forEach(c => c.abort()); }
   }
 
   async function descargar(lat, lon, r, detalle) {
-    const body = "data=" + encodeURIComponent(consulta(lat, lon, r, detalle));
-    let ultimo;
-    for (const url of OVERPASS) {
-      try {
-        estado(`Descargando calles de OpenStreetMap (${new URL(url).host})…`);
-        const ctrl = new AbortController(); const tm = setTimeout(() => ctrl.abort(), 100000);
-        const res = await fetch(url, { method: "POST", body, signal: ctrl.signal, headers: { "Content-Type": "application/x-www-form-urlencoded" } });
-        clearTimeout(tm);
-        if (!res.ok) throw new Error("HTTP " + res.status);
-        estado("Procesando…");
-        return procesar(await res.json(), lat, lon);
-      } catch (e) { ultimo = e; }
-    }
-    throw ultimo;
+    const json = await overpassRapido(consulta(lat, lon, r, detalle), `poster|${lat.toFixed(4)}|${lon.toFixed(4)}|${r}|${detalle}`, estado, "calles");
+    estado("Procesando…");
+    return procesar(json, lat, lon);
   }
 
   // Convierte a metros alrededor del centro (proyección equirectangular local)
   function procesar(json, lat0, lon0) {
     const kx = 111320 * Math.cos(lat0 * Math.PI / 180), ky = 110540;
-    const P = g => g.map(p => [(p.lon - lon0) * kx, -(p.lat - lat0) * ky]);
+    const P = g => g.filter(Boolean).map(p => [(p.lon - lon0) * kx, -(p.lat - lat0) * ky]);
+    // Las líneas recortadas por el servidor traen null donde salen del área: se parten en tramos
+    const tramos = g => { const out = []; let cur = []; for (const p of g) { if (p) cur.push(p); else { if (cur.length > 1) out.push(cur); cur = []; } } if (cur.length > 1) out.push(cur); return out.map(P); };
     const d = { roads: [], waterA: [], waterL: [], parks: [], rail: [] };
     for (const el of json.elements) {
       const t = el.tags || {};
@@ -86,12 +142,11 @@ out geom;`;
         continue;
       }
       if (!el.geometry) continue;
-      const g = P(el.geometry);
-      if (t.highway) d.roads.push({ c: t.highway, g });
-      else if (t.natural === "water" || t.waterway === "riverbank") d.waterA.push(g);
-      else if (t.waterway) d.waterL.push({ w: t.waterway === "river" ? 5 : t.waterway === "canal" ? 3.5 : 1.5, g });
-      else if (t.leisure || t.landuse) d.parks.push(g);
-      else if (t.railway) d.rail.push(g);
+      if (t.highway) for (const g of tramos(el.geometry)) d.roads.push({ c: t.highway, g });
+      else if (t.natural === "water" || t.waterway === "riverbank") d.waterA.push(P(el.geometry));
+      else if (t.waterway) for (const g of tramos(el.geometry)) d.waterL.push({ w: t.waterway === "river" ? 5 : 3.5, g });
+      else if (t.leisure || t.landuse) d.parks.push(P(el.geometry));
+      else if (t.railway) for (const g of tramos(el.geometry)) d.rail.push(g);
     }
     d.roads.sort((a, b) => ORDEN.indexOf(a.c) - ORDEN.indexOf(b.c));
     return d;
@@ -210,7 +265,22 @@ out geom;`;
   // ---------- Interfaz ----------
   function estado(t, err) { const e = $("estado"); e.textContent = t || ""; e.className = err ? "estado error" : "estado"; }
 
-  async function cargar() {
+  let tituloManual = false, ultimo = null;
+  async function nombreDelLugar(lat, lon) {
+    try {
+      const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&zoom=12&accept-language=es&lat=${lat}&lon=${lon}`);
+      const a = (await r.json()).address || {};
+      return a.city || a.town || a.village || a.municipality || a.suburb || a.county || "";
+    } catch (e) { return ""; }
+  }
+
+  async function cargar(desdeMapa = true) {
+    if (desdeMapa && sel) {
+      const z = sel.zona();
+      if (!z.valido) { estado(z.motivo, true); return; }
+      S.centro = z.centro; S.radio = z.radio; ultimo = z; $("generar").classList.remove("pendiente");
+      if (!tituloManual) nombreDelLugar(...S.centro).then(n => { if (n && !tituloManual) { S.nombre = n; $("titulo").value = n; render(); } });
+    }
     $("generar").disabled = true;
     try {
       S.datos = null; render();
@@ -220,24 +290,37 @@ out geom;`;
       estado(`${n.toLocaleString("es-ES")} calles · ${((performance.now() - t0) / 1000).toFixed(1)} s`);
       render();
     } catch (e) {
-      estado("No he podido descargar el mapa (" + (e.name === "AbortError" ? "tiempo agotado" : e.message) + "). Prueba con un radio menor o espera un minuto: los servidores de OpenStreetMap son gratuitos y a veces están saturados.", true);
+      estado("No he podido descargar el mapa (" + (e.name === "AbortError" ? "tiempo agotado" : e.message) + "). Acerca un poco el mapa o espera un minuto: los servidores de OpenStreetMap son gratuitos y a veces están saturados.", true);
     } finally { $("generar").disabled = false; }
   }
 
-  // Lugares rápidos
+  // Mapa para elegir la zona
+  const sel = window.SelectorZona ? SelectorZona({
+    el: $("mapa"), centro: S.centro, zoom: 13.5, forma: "circulo", min: 300, max: 5000,
+    onCambio: z => {   // resalta el botón si el encuadre ha cambiado desde el último dibujo
+      const cambiado = !ultimo || Math.abs(z.radio - ultimo.radio) > z.radio * 0.03 ||
+        Math.hypot((z.centro[0] - ultimo.centro[0]) * 110540, (z.centro[1] - ultimo.centro[1]) * 80000) > z.radio * 0.03;
+      $("generar").classList.toggle("pendiente", z.valido && cambiado);
+    },
+  }) : null;
+
+  // Lugares rápidos: mueven el mapa y dibujan
   for (const [nom, c] of Object.entries(LUGARES)) {
     const b = document.createElement("button"); b.textContent = nom;
-    b.onclick = () => { S.centro = c; S.nombre = nom.split(" · ")[0]; $("titulo").value = S.nombre; $("q").value = nom; cargar(); };
+    b.onclick = () => { tituloManual = false; sel.irA(c[0], c[1], 13.75); $("q").value = nom; setTimeout(() => cargar(), 50); };
     $("lugares").appendChild(b);
   }
   $("buscar").onsubmit = async e => {
     e.preventDefault();
     const q = $("q").value.trim(); if (!q) return;
     estado("Buscando lugar…");
-    try { const [lat, lon, nom] = await buscar(q); S.centro = [lat, lon]; S.nombre = nom; $("titulo").value = nom; cargar(); }
-    catch (err) { estado("No encuentro ese lugar. Prueba con otro nombre.", true); }
+    try {
+      const [lat, lon, nom] = await buscar(q);
+      tituloManual = false; sel.irA(lat, lon, 14);
+      estado("Ajusta el encuadre y pulsa «Dibujar esta zona».");
+    } catch (err) { estado("No encuentro ese lugar. Prueba con otro nombre.", true); }
   };
-  $("generar").onclick = cargar;
+  $("generar").onclick = () => cargar();
 
   // Temas
   for (const [id, t] of Object.entries(TEMAS)) {
@@ -249,14 +332,13 @@ out geom;`;
   }
   const grupo = (sel, key, rerender = true) => document.querySelectorAll(sel).forEach(b => b.onclick = () => {
     S[key] = b.dataset.v; document.querySelectorAll(sel).forEach(x => x.classList.toggle("activo", x === b));
-    if (key === "detalle") cargar(); else if (rerender) render();
+    if (key === "detalle") cargar(false);
+    else { if (key === "forma" && sel) sel.setForma(S.forma === "circulo" ? "circulo" : "cuadrado"); if (rerender) render(); }
   });
   grupo("[data-forma]", "forma"); grupo("[data-fuente]", "fuente"); grupo("[data-detalle]", "detalle");
 
-  $("titulo").oninput = e => { S.nombre = e.target.value; render(); };
+  $("titulo").oninput = e => { S.nombre = e.target.value; tituloManual = true; render(); };
   $("subtitulo").oninput = e => { S.sub = e.target.value; render(); };
-  const rr = $("radio"); rr.oninput = () => { S.radio = +rr.value; $("v-radio").textContent = (S.radio / 1000).toFixed(1) + " km"; };
-  rr.onchange = cargar; rr.oninput();
   const rg = $("grosor"); rg.oninput = () => { S.grosor = +rg.value; $("v-grosor").textContent = "×" + S.grosor.toFixed(1); render(); }; rg.oninput();
 
   // Descargas
@@ -276,5 +358,5 @@ out geom;`;
   // Arranque (window.__MOCK__ permite probar sin red)
   $("titulo").value = S.nombre;
   if (window.__MOCK__) { S.datos = procesar(window.__MOCK__, ...S.centro); render(); estado("Datos de prueba"); }
-  else { render(); cargar(); }
+  else { render(); setTimeout(() => cargar(), 100); }
 })();

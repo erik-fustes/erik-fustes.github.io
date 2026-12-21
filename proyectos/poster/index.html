@@ -5,10 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Tu ciudad en un póster</title>
   <link rel="stylesheet" href="../../style.css">
+  <link rel="stylesheet" href="../../lib/leaflet/leaflet.css">
   <style>
     .caja { max-width: 1180px; margin: 0 auto; padding: 48px 20px 80px; }
     .volver { font-family: var(--mono); font-size: 13px; color: var(--suave); }
-    .estudio { display: grid; grid-template-columns: 340px 1fr; gap: 28px; margin-top: 28px; align-items: start; }
+    .estudio { display: grid; grid-template-columns: 380px 1fr; gap: 28px; margin-top: 28px; align-items: start; }
     @media (max-width: 900px) { .estudio { grid-template-columns: 1fr; } }
     .panel { background: var(--card); border: 2px solid var(--borde); border-radius: 12px; padding: 18px; font-size: 14px; position: sticky; top: 16px; }
     @media (max-width: 900px) { .panel { position: static; } }
@@ -32,6 +33,8 @@
     .tema i:last-child { left: 0; right: 0; bottom: 0; height: 30%; }
     .descargas { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 18px; }
     .descargas button { padding: 11px !important; font-size: 14px !important; background: var(--acento) !important; color: #fff !important; }
+    .panel button.dibujar { width: 100%; margin-top: 8px; padding: 11px; font-size: 15px; background: var(--tinta); color: var(--fondo); }
+    .panel button.dibujar.pendiente { background: var(--acento); color: #fff; }
     .estado { font-size: 12.5px; color: var(--suave); margin-top: 10px; min-height: 18px; }
     .estado.error { color: #c0392b; }
     .marco { display: flex; justify-content: center; padding: 24px; background: repeating-linear-gradient(45deg, transparent 0 12px, rgba(0,0,0,.03) 12px 24px); border-radius: 12px; }
@@ -52,18 +55,21 @@
 
     <div class="estudio">
       <aside class="panel">
-        <h3>Lugar</h3>
-        <form id="buscar"><input type="text" id="q" placeholder="Ciudad, barrio, pueblo…"><button type="submit">Buscar</button></form>
-        <div class="fila" id="lugares" style="margin-top:8px"></div>
-        <div class="ctl"><label>Radio <span id="v-radio"></span></label><input id="radio" type="range" min="500" max="5000" step="250" value="2000"></div>
-        <div class="fila" style="margin-top:8px">
-          <button data-detalle data-v="todas" class="activo">Todas las calles</button>
-          <button data-detalle data-v="principales">Solo principales</button>
-        </div>
-        <p class="nota">Radios grandes con todas las calles pueden tardar 20–60 s en descargarse.</p>
+        <h3>1 · Elige la zona</h3>
+        <form id="buscar"><input type="text" id="q" placeholder="Busca una ciudad, barrio…"><button type="submit">Ir</button></form>
+        <div id="mapa" style="height:320px;margin-top:8px"></div>
+        <p class="nota">Arrastra y haz zoom: lo que queda dentro del marco es lo que se dibuja.</p>
+        <button id="generar" class="dibujar">✏️ Dibujar esta zona</button>
         <div class="estado" id="estado"></div>
+        <div class="fila" id="lugares" style="margin-top:8px"></div>
+        <div class="fila" style="margin-top:10px">
+          <button data-detalle data-v="basico">Avenidas</button>
+          <button data-detalle data-v="normal" class="activo">Calles</button>
+          <button data-detalle data-v="maximo">Máximo detalle</button>
+        </div>
+        <p class="nota">"Máximo detalle" incluye aceras y caminos: queda precioso, pero en zonas grandes tarda. La segunda vez que dibujes la misma zona se carga al instante.</p>
 
-        <h3>Estilo</h3>
+        <h3>2 · Estilo</h3>
         <div id="temas"></div>
         <div class="fila" style="margin-top:10px">
           <button data-forma data-v="circulo" class="activo">◯ Círculo</button>
@@ -72,7 +78,7 @@
         </div>
         <div class="ctl"><label>Grosor de las calles <span id="v-grosor"></span></label><input id="grosor" type="range" min="0.4" max="2.5" step="0.1" value="1"></div>
 
-        <h3>Texto</h3>
+        <h3>3 · Texto</h3>
         <input type="text" id="titulo" placeholder="Título">
         <input type="text" id="subtitulo" placeholder="Subtítulo (por defecto, las coordenadas)" style="margin-top:6px">
         <div class="fila" style="margin-top:8px">
@@ -84,7 +90,6 @@
           <button id="png">⬇ PNG 3600 px</button>
           <button id="svg">⬇ SVG vectorial</button>
         </div>
-        <button id="generar" style="display:none"></button>
         <p class="nota">PNG en proporción 5:7 (sirve para 50×70 cm). SVG para editar en Inkscape o Illustrator o imprimir sin límite de tamaño.</p>
       </aside>
 
@@ -106,6 +111,8 @@
       </article>
     </section>
   </div>
+  <script src="../../lib/leaflet/leaflet.js"></script>
+  <script src="../../lib/selector-zona.js"></script>
   <script src="poster.js"></script>
 </body>
 </html>
