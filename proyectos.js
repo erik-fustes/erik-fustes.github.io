@@ -5,6 +5,14 @@
 
 const PROYECTOS = [
   {
+    titulo: "Tu ciudad en un póster",
+    descripcion: "Cualquier lugar del mundo dibujado solo con sus calles, ríos y parques. Datos de OpenStreetMap, 7 estilos y descarga en PNG o SVG para imprimir.",
+    emoji: "🗺️",
+    url: "proyectos/poster/",
+    etiquetas: ["diseño", "datos", "herramienta"],
+    fecha: "2026-12-21",
+  },
+  {
     titulo: "Atasco fantasma",
     descripcion: "Al volante en primera persona en el experimento de Sugiyama: 22 coches, un circuito y un atasco que aparece de la nada. ¿Lo provocas o lo disuelves?",
     emoji: "🚗",
