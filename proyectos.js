@@ -5,6 +5,14 @@
 
 const PROYECTOS = [
   {
+    titulo: "El moho que diseña redes",
+    descripcion: "Physarum polycephalum: el organismo sin cerebro que replicó la red de trenes de Tokio y resuelve laberintos. Dos modelos científicos reales.",
+    emoji: "🧫",
+    url: "proyectos/moho/",
+    etiquetas: ["simulación", "ciencia", "js"],
+    fecha: "2026-12-21",
+  },
+  {
     titulo: "El camino de las hormigas",
     descripcion: "Simulador de feromonas: rastros, evaporación, paredes y el experimento del doble puente. Con la ciencia detrás.",
     emoji: "🐜",

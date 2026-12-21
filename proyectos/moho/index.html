@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>El moho que diseña redes</title>
+  <link rel="stylesheet" href="../../style.css">
+  <style>
+    .caja { max-width: 1140px; margin: 0 auto; padding: 48px 20px 80px; }
+    .volver { font-family: var(--mono); font-size: 13px; color: var(--suave); }
+    .lab { display: grid; grid-template-columns: 1fr 290px; gap: 20px; margin-top: 24px; align-items: start; }
+    @media (max-width: 920px) { .lab { grid-template-columns: 1fr; } }
+    .lienzo { border: 2px solid var(--borde); border-radius: 12px; overflow: hidden; box-shadow: 5px 5px 0 var(--borde); background: #0e1e34; }
+    canvas { display: block; width: 100%; height: auto; cursor: crosshair; touch-action: none; }
+    .stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 14px; font-family: var(--mono); font-size: 12px; color: var(--suave); }
+    @media (max-width: 700px) { .stats { grid-template-columns: repeat(3, 1fr); } }
+    .stats b { display: block; font: 700 20px system-ui, sans-serif; color: var(--tinta); }
+    .panel { background: var(--card); border: 2px solid var(--borde); border-radius: 12px; padding: 16px; font-size: 14px; }
+    .panel h3 { font-size: 12px; font-family: var(--mono); text-transform: uppercase; letter-spacing: .1em; color: var(--acento); margin: 16px 0 8px; }
+    .panel h3:first-child { margin-top: 0; }
+    .fila { display: flex; flex-wrap: wrap; gap: 6px; }
+    .panel button { font: 600 13px system-ui, sans-serif; padding: 7px 10px; cursor: pointer; background: transparent; color: var(--tinta); border: 1.5px solid var(--borde); border-radius: 8px; }
+    .panel button.activo { background: var(--tinta); color: var(--fondo); }
+    .ctl { margin: 8px 0; }
+    .ctl label { display: flex; justify-content: space-between; font-size: 13px; }
+    .ctl label span { font-family: var(--mono); color: var(--suave); }
+    .ctl input[type=range] { width: 100%; accent-color: var(--acento); }
+    .ctl small { display: block; color: var(--suave); font-size: 11.5px; line-height: 1.35; }
+    .chk { display: block; margin-top: 6px; font-size: 13px; }
+    .pista { font-size: 13px; color: var(--suave); margin-top: 10px; }
+    .ciencia { margin-top: 56px; display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    @media (max-width: 800px) { .ciencia { grid-template-columns: 1fr; } }
+    .ciencia article { background: var(--card); border: 2px solid var(--borde); border-radius: 12px; padding: 20px 22px; }
+    .ciencia h2 { font-size: 20px; margin: 0 0 8px; }
+    .ciencia p, .ciencia li { font-size: 15px; }
+    .ciencia .ancho { grid-column: 1 / -1; }
+    .formula { font-family: var(--mono); font-size: 13.5px; background: var(--fondo); border-radius: 8px; padding: 10px 12px; margin: 8px 0; overflow-x: auto; white-space: pre; }
+    .ref { font-size: 13px; color: var(--suave); }
+  </style>
+</head>
+<body>
+  <div class="caja">
+    <a class="volver" href="../../">← volver</a>
+    <p class="tag" style="margin-top:28px">computación biológica</p>
+    <h1 style="font-size:clamp(32px,6vw,54px)">El moho que diseña redes</h1>
+    <p class="sub" style="max-width:760px"><i>Physarum polycephalum</i> es una sola célula, sin cerebro ni neuronas. Aun así, si le pones comida en la posición de las ciudades, teje una red de transporte comparable a la diseñada por ingenieros. Aquí lo extendemos sobre la península y dejamos que se retraiga hasta formar una red.</p>
+
+    <div class="lab">
+      <div>
+        <div class="lienzo"><canvas id="mundo"></canvas></div>
+        <div class="stats">
+          <div><b id="s-km">0</b><span id="l-km">km de red</span></div>
+          <div><b id="s-conn">0%</b><span id="l-conn">nodos conectados</span></div>
+          <div><b id="s-nodos">0</b>fuentes de comida</div>
+          <div><b id="s-ag">0</b>agentes</div>
+          <div><b id="s-tick">0</b>pasos</div>
+        </div>
+        <p class="pista">🧪 Prueba: cuando la red de la península esté formada, <b>corta una conexión con una pared</b> y mira cómo la red se reorganiza. En el <b>laberinto</b>, los callejones sin salida se atrofian y queda el camino más corto. Usa la <b>pared</b> para cortar un tubo y verás cómo el flujo busca una ruta alternativa.</p>
+      </div>
+
+      <aside class="panel">
+        <h3>Experimento</h3>
+        <div class="fila">
+          <button data-esc="iberia" class="activo">🗺️ Península</button>
+          <button data-esc="laberinto">🌀 Laberinto</button>
+          <button data-esc="libre">✨ Libre</button>
+        </div>
+        <div class="fila" style="margin-top:6px">
+          <button id="reini">↺ Reiniciar</button>
+          <button id="disperso">🌫️ Esparcir moho</button>
+          <button id="pausa">⏸ Pausa</button>
+        </div>
+
+        <h3>Herramienta</h3>
+        <div class="fila">
+          <button data-tool="comida" class="activo">🌾 Comida</button>
+          <button data-tool="pared">🧱 Pared</button>
+          <button data-tool="borrar">🧽 Borrar</button>
+          <button data-tool="inocular">🧫 Inocular</button>
+        </div>
+        <label class="chk"><input type="checkbox" id="etq" checked> Nombres de ciudades</label>
+        <label class="chk"><input type="checkbox" id="verag"> Ver agentes</label>
+
+        <h3>Sensores (Jones 2010)</h3>
+        <div class="ctl"><label>Ángulo de sensor SA <span id="v-SA"></span></label>
+          <input id="r-SA" data-u="°" type="range" min="10" max="90" step="1" value="45"></div>
+        <div class="ctl"><label>Ángulo de giro RA <span id="v-RA"></span></label>
+          <input id="r-RA" data-u="°" type="range" min="10" max="90" step="1" value="45">
+          <small>La relación entre SA y RA decide el tipo de red: con RA &lt; SA salen redes más finas y estables; con RA &gt; SA, patrones más caóticos.</small></div>
+        <div class="ctl"><label>Distancia de sensor SO <span id="v-SO"></span></label>
+          <input id="r-SO" type="range" min="2" max="25" step="1" value="9">
+          <small>Mayor distancia = el moho "ve" más lejos y forma mallas más grandes.</small></div>
+
+        <h3>Quimioatrayente</h3>
+        <div class="ctl"><label>Depósito <span id="v-dep"></span></label><input id="r-dep" type="range" min="1" max="15" step="0.5" value="5"></div>
+        <div class="ctl"><label>Decaimiento <span id="v-decay"></span></label>
+          <input id="r-decay" data-pct="1" type="range" min="0.02" max="0.3" step="0.01" value="0.1"></div>
+        <div class="ctl"><label>Atracción de la comida <span id="v-food"></span></label>
+          <input id="r-food" type="range" min="0" max="20" step="0.5" value="6">
+          <small>Con 0 el moho ignora las ciudades y forma una malla uniforme.</small></div>
+
+        <h3>Simulación</h3>
+        <div class="ctl"><label>Agentes <span id="v-agents"></span></label><input id="r-agents" type="range" min="1000" max="40000" step="500" value="5000"></div>
+        <div class="ctl"><label>Velocidad <span id="v-speed"></span></label><input id="r-speed" type="range" min="1" max="8" step="1" value="2"></div>
+      </aside>
+    </div>
+
+    <section class="ciencia">
+      <article>
+        <h2>🚆 El experimento de Tokio</h2>
+        <p>En 2010, Atsushi Tero, Toshiyuki Nakagaki y su equipo publicaron en <i>Science</i> el artículo "Rules for Biologically Inspired Adaptive Network Design". Colocaron copos de avena sobre un mapa en la posición de 36 ciudades del área de Tokio e inocularon el moho en el punto de la capital. Para imitar el relieve iluminaron montañas y costas, porque al <i>Physarum</i> no le gusta la luz.</p>
+        <p>En unas 26 horas el moho formó una red muy parecida a la red ferroviaria real. Al medirla, era comparable en <b>coste</b> (longitud total), <b>eficiencia</b> (distancia media entre ciudades) y <b>tolerancia a fallos</b> (qué pasa si se corta un tramo).</p>
+      </article>
+
+      <article>
+        <h2>🌀 El laberinto de Nakagaki</h2>
+        <p>Diez años antes, Nakagaki, Yamada y Tóth publicaron en <i>Nature</i> (2000) "Maze-solving by an amoeboid organism". Llenaron un laberinto con trozos de moho, que se fusionaron en un solo organismo, y pusieron comida en la entrada y en la salida. El moho retiró sus tubos de los callejones sin salida y acabó formando un único tubo por el <b>camino más corto</b>.</p>
+        <p>El escenario <i>Laberinto</i> recrea este montaje con un laberinto generado al azar con algunos atajos, y usa el <b>modelo de flujo de Tero</b> (abajo): cada pasillo es un tubo cuya conductancia crece con el flujo que lo atraviesa.</p>
+      </article>
+
+      <article>
+        <h2>🧬 ¿Cómo lo hace un organismo sin cerebro?</h2>
+        <p>El <i>Physarum</i> es una red de tubos por los que el citoplasma fluye adelante y atrás. Los tubos con más flujo se ensanchan y los que apenas lo usan se van atrofiando. Es un bucle de <b>retroalimentación positiva</b>, como las feromonas de las hormigas, pero <b>dentro de un único organismo</b>.</p>
+        <p>Tero y colaboradores lo describieron con un modelo matemático de flujo y conductancia: la conductancia D de cada tubo crece con el flujo Q que lo atraviesa y decae con el tiempo:</p>
+        <div class="formula">dD/dt = f(|Q|) − γ·D</div>
+        <p class="ref">Con f(|Q|) = |Q|, el modelo converge al camino más corto entre dos fuentes de comida (Tero, Kobayashi &amp; Nakagaki, 2007, <i>Journal of Theoretical Biology</i>). Es el que usa el escenario del laberinto: resuelve las presiones con las leyes de Kirchhoff en cada paso y actualiza la conductancia de cada tubo.</p>
+      </article>
+
+      <article>
+        <h2>🤖 El modelo de agentes de Jones</h2>
+        <p>Para el mapa de la península y el modo libre usamos el modelo de <b>Jeff Jones (2010)</b>, publicado en <i>Artificial Life</i>. Miles de partículas simples, cada una con tres sensores, imitan el comportamiento del plasmodio. Es muy parecido al simulador de las hormigas:</p>
+        <ol>
+          <li>Dos agentes no pueden ocupar la misma celda (regla de exclusión). Sin ella, todos colapsan en una sola línea.</li>
+          <li>Cada agente huele el quimioatrayente con sensores a la izquierda, al centro y a la derecha, a una distancia SO y un ángulo ±SA.</li>
+          <li>Si el centro huele más, sigue recto. Si los dos lados huelen más que el centro, gira al azar. Si no, gira RA hacia el lado que huele más.</li>
+          <li>Avanza y deposita atrayente. Si choca, toma una dirección aleatoria.</li>
+          <li>El mapa se difunde (media de 3×3 celdas) y decae. Las fuentes de comida emiten atrayente constantemente.</li>
+        </ol>
+        <div class="formula">φ' = (1 − decaimiento) · media₃ₓ₃(φ)</div>
+      </article>
+
+      <article class="ancho">
+        <h2>📏 Qué mide este simulador y sus límites</h2>
+        <ul>
+          <li><b>km de red</b>: longitud aproximada de las zonas con rastro fuerte, por encima del 4 % del máximo, convertida a kilómetros según la escala del mapa (≈ 3 km por celda).</li>
+          <li><b>Nodos conectados</b>: porcentaje de ciudades unidas en la misma red continua. Es una versión simplificada de las métricas de Tero et al.</li>
+        </ul>
+        <p class="ref"><b>Simplificaciones honestas:</b> la costa está muy simplificada y no se modela el relieve. En el experimento original se usó luz para que el moho evitara las montañas, y aquí solo cuenta el mar, así que los Pirineos o el Sistema Central no le cuestan nada. El modelo de Jones reproduce las formas de las redes de <i>Physarum</i>, pero no su fisiología. Los resultados son para explorar, no un estudio de ingeniería de transporte.</p>
+        <p class="ref">Referencias: Nakagaki, T., Yamada, H. &amp; Tóth, Á. (2000), "Maze-solving by an amoeboid organism", <i>Nature</i> 407 · Tero, A. et al. (2010), "Rules for biologically inspired adaptive network design", <i>Science</i> 327 · Jones, J. (2010), "Characteristics of pattern formation and evolution in approximations of Physarum transport networks", <i>Artificial Life</i> 16(2) · Tero, A., Kobayashi, R. &amp; Nakagaki, T. (2007), "A mathematical model for adaptive transport network in path finding by true slime mold", <i>Journal of Theoretical Biology</i> 244.</p>
+      </article>
+    </section>
+  </div>
+  <script src="sim.js"></script>
+</body>
+</html>
