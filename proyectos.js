@@ -5,6 +5,14 @@
 
 const PROYECTOS = [
   {
+    titulo: "Selección natural en directo",
+    descripcion: "Criaturas con genes que mutan y compiten. Velocidad contra energía, depredadores y la famosa polilla moteada de la Revolución Industrial.",
+    emoji: "🧬",
+    url: "proyectos/evolucion/",
+    etiquetas: ["simulación", "ciencia", "biología"],
+    fecha: "2026-12-21",
+  },
+  {
     titulo: "Tu ciudad en 3D",
     descripcion: "Maqueta imprimible de cualquier barrio: edificios con su altura real, calles y relieve del terreno. Vista 3D y descarga en STL, también por piezas para varios colores.",
     emoji: "🏙️",
