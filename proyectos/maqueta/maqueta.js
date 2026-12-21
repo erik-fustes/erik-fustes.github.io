@@ -24,25 +24,45 @@ async function datosOSM(lat, lon, r) {
   return Teselas.cargar(lat, lon, r, { capas: ["building", "transportation"], onEstado: estado });
 }
 
-// Elevación del terreno (Copernicus DEM ~90 m) vía Open-Meteo, en lotes de 100 puntos
-const G = 36;
+// Elevación del terreno: Terrain Tiles de AWS (formato Terrarium, datos abiertos, sin clave ni límite).
+// Cada píxel codifica la altura: h = R·256 + G + B/256 − 32768 (metros). A zoom 14 ≈ 10 m por píxel.
+const G = 64;                                     // rejilla de muestreo del relieve
+const TERRARIUM = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png";
 async function elevaciones(lat, lon, r) {
   if (window.__MOCK_ELEV__) return window.__MOCK_ELEV__(G);
+  const Z = r > 900 ? 13 : 14;
+  const lon2x = l => (l + 180) / 360 * 2 ** Z;
+  const lat2y = l => { const q = l * Math.PI / 180; return (1 - Math.log(Math.tan(q) + 1 / Math.cos(q)) / Math.PI) / 2 * 2 ** Z; };
   const kx = 111320 * Math.cos(lat * Math.PI / 180), ky = 110540;
-  const pts = [];
+  const x0 = Math.floor(lon2x(lon - r / kx)), x1 = Math.floor(lon2x(lon + r / kx));
+  const y0 = Math.floor(lat2y(lat + r / ky)), y1 = Math.floor(lat2y(lat - r / ky));
+  const teselas = new Map();
+  let hechas = 0; const total = (x1 - x0 + 1) * (y1 - y0 + 1);
+  await Promise.all([...Array(x1 - x0 + 1)].flatMap((_, i) => [...Array(y1 - y0 + 1)].map(async (_, j) => {
+    const tx = x0 + i, ty = y0 + j;
+    const res = await fetch(TERRARIUM.replace("{z}", Z).replace("{x}", tx).replace("{y}", ty));
+    if (!res.ok) throw new Error("relieve HTTP " + res.status);
+    const bmp = await createImageBitmap(await res.blob());
+    const c = document.createElement("canvas"); c.width = bmp.width; c.height = bmp.height;
+    const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(bmp, 0, 0);
+    const d = g.getImageData(0, 0, bmp.width, bmp.height).data, e = new Float32Array(bmp.width * bmp.height);
+    for (let k = 0; k < e.length; k++) e[k] = Math.max(0, d[k * 4] * 256 + d[k * 4 + 1] + d[k * 4 + 2] / 256 - 32768);  // mar = 0
+    teselas.set(tx + "," + ty, { e, w: bmp.width });
+    estado(`Descargando relieve del terreno… ${++hechas}/${total}`);
+  })));
+  // Muestreo bilineal en la rejilla G×G (j crece hacia el norte)
+  const muestra = (la, lo) => {
+    const fx = lon2x(lo), fy = lat2y(la), tx = Math.floor(fx), ty = Math.floor(fy);
+    const t = teselas.get(tx + "," + ty); if (!t) return 0;
+    const px = (fx - tx) * t.w - 0.5, py = (fy - ty) * t.w - 0.5;
+    const i = Math.max(0, Math.min(t.w - 2, Math.floor(px))), j = Math.max(0, Math.min(t.w - 2, Math.floor(py)));
+    const u = Math.min(1, Math.max(0, px - i)), v = Math.min(1, Math.max(0, py - j)), E = (a, b) => t.e[b * t.w + a];
+    return (E(i, j) * (1 - u) + E(i + 1, j) * u) * (1 - v) + (E(i, j + 1) * (1 - u) + E(i + 1, j + 1) * u) * v;
+  };
+  const out = [];
   for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) {
     const x = -r + 2 * r * i / (G - 1), y = -r + 2 * r * j / (G - 1);
-    pts.push([lat + y / ky, lon + x / kx]);      // j crece hacia el norte
-  }
-  const out = [];
-  for (let k = 0; k < pts.length; k += 100) {
-    estado(`Descargando relieve del terreno… ${Math.round(k / pts.length * 100)}%`);
-    const lote = pts.slice(k, k + 100);
-    const url = "https://api.open-meteo.com/v1/elevation?latitude=" + lote.map(p => p[0].toFixed(5)).join(",") +
-      "&longitude=" + lote.map(p => p[1].toFixed(5)).join(",");
-    const res = await fetch(url);
-    if (!res.ok) throw new Error("relieve HTTP " + res.status);
-    out.push(...(await res.json()).elevation);
+    out.push(muestra(lat + y / ky, lon + x / kx));
   }
   return out;
 }
@@ -333,7 +353,7 @@ $("c-relieve").onchange = e => {
   S.relieve = e.target.checked;
   sel && sel.setForma(S.forma === "circulo" && !S.relieve ? "circulo" : "cuadrado");
   $("nota-relieve").style.display = S.relieve ? "" : "none";
-  if (S.relieve && !S.elev) cargar(false); else mostrar();
+  if (S.relieve && !S.elev) cargar(); else mostrar();
 };
 
 // Descargas

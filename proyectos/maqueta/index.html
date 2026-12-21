@@ -72,7 +72,7 @@
         <label class="chk"><input type="checkbox" id="c-edif" checked> Edificios</label>
         <label class="chk"><input type="checkbox" id="c-calles" checked> Calles en relieve</label>
         <label class="chk"><input type="checkbox" id="c-relieve"> Relieve del terreno ⛰️</label>
-        <p class="nota" id="nota-relieve" style="display:none">Con relieve la maqueta es cuadrada. Elevación: modelo Copernicus de ~90 m de resolución, vía Open-Meteo.</p>
+        <p class="nota" id="nota-relieve" style="display:none">Con relieve la maqueta es cuadrada. Elevación: Terrain Tiles de AWS (≈10 m de resolución), datos abiertos.</p>
 
         <h3>3 · Descargar STL</h3>
         <div class="descargas">
@@ -115,14 +115,14 @@
       </article>
       <article>
         <h2>⚙️ Cómo se construye</h2>
-        <p>Cada edificio es un polígono que se extruye a su altura a escala, hundido 0,2 mm en la base para que quede soldado. Las calles son prismas a lo largo de cada tramo. El relieve es una malla cerrada creada con una rejilla de 36×36 elevaciones e interpolación bilineal. El STL se genera en tu navegador, en milímetros, con Z hacia arriba.</p>
-        <p class="nota">Datos © OpenStreetMap contributors (ODbL) · Teselas: OpenFreeMap / © OpenMapTiles · Elevación: Copernicus DEM vía Open-Meteo.</p>
+        <p>Cada edificio es un polígono que se extruye a su altura a escala, hundido 0,2 mm en la base para que quede soldado. Las calles son prismas a lo largo de cada tramo. El relieve es una malla cerrada creada con una rejilla de 64×64 elevaciones e interpolación bilineal. El STL se genera en tu navegador, en milímetros, con Z hacia arriba.</p>
+        <p class="nota">Datos © OpenStreetMap contributors (ODbL) · Teselas: OpenFreeMap / © OpenMapTiles · Elevación: Terrain Tiles (Mapzen/Tilezen, AWS Open Data).</p>
       </article>
     </section>
   </div>
   <script src="../../lib/leaflet/leaflet.js"></script>
   <script src="../../lib/selector-zona.js?v=2"></script>
   <script src="../../lib/teselas.js?v=1"></script>
-  <script type="module" src="maqueta.js?v=3"></script>
+  <script type="module" src="maqueta.js?v=4"></script>
 </body>
 </html>
