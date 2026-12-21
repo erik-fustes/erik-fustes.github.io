@@ -5,6 +5,14 @@
 
 const PROYECTOS = [
   {
+    titulo: "Atasco fantasma",
+    descripcion: "Al volante en primera persona en el experimento de Sugiyama: 22 coches, un circuito y un atasco que aparece de la nada. ¿Lo provocas o lo disuelves?",
+    emoji: "🚗",
+    url: "proyectos/atasco/",
+    etiquetas: ["simulación", "ciencia", "3d", "juego"],
+    fecha: "2026-12-21",
+  },
+  {
     titulo: "El moho que diseña redes",
     descripcion: "Physarum polycephalum: el organismo sin cerebro que replicó la red de trenes de Tokio y resuelve laberintos. Dos modelos científicos reales.",
     emoji: "🧫",
