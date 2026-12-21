@@ -1,0 +1,44 @@
+:root {
+  --fondo: #f4efe6;
+  --tinta: #1d1b18;
+  --suave: #6b655c;
+  --acento: #ff5a36;
+  --card: #fffdf8;
+  --borde: #1d1b18;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --fondo: #16150f; --tinta: #f1ece2; --suave: #a39c90; --card: #201e17; --borde: #f1ece2; }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--fondo); color: var(--tinta);
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif; line-height: 1.5;
+  background-image: radial-gradient(var(--suave) 0.6px, transparent 0.6px);
+  background-size: 22px 22px;
+}
+.hero { max-width: 900px; margin: 0 auto; padding: 72px 24px 32px; }
+.tag { font-family: var(--mono); font-size: 13px; color: var(--acento); text-transform: uppercase; letter-spacing: .12em; margin: 0; }
+h1 { font-size: clamp(40px, 8vw, 76px); line-height: 1; margin: 12px 0 16px; letter-spacing: -.03em; }
+.tachado { text-decoration: line-through; text-decoration-color: var(--acento); text-decoration-thickness: 6px; color: var(--suave); }
+.sub { font-size: 19px; color: var(--suave); max-width: 520px; margin: 0; }
+main { max-width: 900px; margin: 0 auto; padding: 0 24px 64px; }
+.filtros { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 24px; }
+.filtros button {
+  font-family: var(--mono); font-size: 13px; padding: 6px 12px; cursor: pointer;
+  background: transparent; color: var(--tinta); border: 1.5px solid var(--borde); border-radius: 999px;
+}
+.filtros button.activo { background: var(--tinta); color: var(--fondo); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 20px; }
+.card {
+  display: flex; flex-direction: column; gap: 6px; padding: 20px; text-decoration: none; color: inherit;
+  background: var(--card); border: 2px solid var(--borde); border-radius: 14px;
+  box-shadow: 5px 5px 0 var(--borde); transform: rotate(var(--giro, 0deg));
+  transition: transform .15s ease, box-shadow .15s ease;
+}
+.card:hover { transform: rotate(0) translate(-2px, -2px); box-shadow: 8px 8px 0 var(--acento); }
+.emoji { font-size: 38px; }
+.card h2 { font-size: 20px; margin: 4px 0 0; }
+.card p { margin: 0; color: var(--suave); flex: 1; }
+.meta { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 12px; color: var(--suave); margin-top: 10px; }
+footer { text-align: center; font-family: var(--mono); font-size: 13px; color: var(--suave); padding: 24px; }

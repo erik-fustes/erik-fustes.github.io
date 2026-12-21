@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>¿Qué hago hoy?</title>
+  <link rel="stylesheet" href="../../style.css">
+  <style>
+    .caja { max-width: 640px; margin: 0 auto; padding: 72px 24px; text-align: center; }
+    .plan {
+      min-height: 160px; display: grid; place-items: center; margin: 32px 0; padding: 28px;
+      background: var(--card); border: 2px solid var(--borde); border-radius: 16px; box-shadow: 6px 6px 0 var(--borde);
+      font-size: clamp(22px, 4vw, 30px); font-weight: 600; line-height: 1.25;
+    }
+    .plan.girando { animation: temblor .08s linear infinite; color: var(--suave); }
+    @keyframes temblor { 50% { transform: translateX(2px) rotate(.4deg); } }
+    .boton {
+      font: 600 18px system-ui, sans-serif; padding: 14px 28px; cursor: pointer;
+      background: var(--acento); color: #fff; border: 2px solid var(--borde); border-radius: 12px;
+      box-shadow: 4px 4px 0 var(--borde);
+    }
+    .boton:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--borde); }
+    .nivel { font-family: var(--mono); font-size: 13px; color: var(--suave); margin-top: 20px; }
+    .volver { font-family: var(--mono); font-size: 13px; color: var(--suave); }
+  </style>
+</head>
+<body>
+  <div class="caja">
+    <a class="volver" href="../../">← volver</a>
+    <p class="tag" style="margin-top:32px">generador anti-aburrimiento</p>
+    <h1 style="font-size:clamp(36px,7vw,56px)">¿Qué hago hoy?</h1>
+    <div class="plan" id="plan">Pulsa el botón y deja que decida el destino.</div>
+    <button class="boton" id="tirar">🎲 Dime algo</button>
+    <p class="nivel" id="nivel"></p>
+  </div>
+
+  <script>
+    const PLANES = [
+      "Ordena una sola balda del garaje. Solo una. Luego para.",
+      "Diseña el footprint de un componente que nunca vas a usar.",
+      "Haz una foto de algo feo y conviértelo en ilustración.",
+      "Escribe un script que haga algo que tardas 10 segundos en hacer a mano.",
+      "Aprende a hacer un nudo nuevo.",
+      "Sal a caminar 20 minutos sin mirar el móvil.",
+      "Calibra algo. Lo que sea. Una báscula, la tostadora, tu paciencia.",
+      "Añade un proyecto tonto a esta web.",
+      "Cocina algo con lo primero que veas en la nevera.",
+      "Escanea en 3D un objeto absurdo de tu casa.",
+      "Desmonta algo roto para ver qué tiene dentro.",
+      "Escribe la peor idea de startup posible y hazle un logo.",
+      "Haz una lista de 10 cosas que te gustaría construir. Elige la más inútil.",
+      "Llama a alguien con quien no hablas desde hace tiempo.",
+      "Dibuja tu escritorio en 5 minutos, sin borrar.",
+      "Aprende un atajo de teclado nuevo y úsalo 20 veces.",
+      "Haz que un LED parpadee en código Morse con tu nombre.",
+      "Lee la documentación de algo que usas cada día sin entenderlo.",
+      "Siesta estratégica de 20 minutos. Es ciencia.",
+      "Pon un disco entero, de principio a fin, sin saltar canciones.",
+    ];
+    const NIVELES = ["aburrimiento leve", "aburrimiento moderado", "aburrimiento serio", "aburrimiento existencial", "has tirado demasiadas veces, haz algo ya"];
+
+    const plan = document.getElementById("plan");
+    const nivel = document.getElementById("nivel");
+    const boton = document.getElementById("tirar");
+    let tiradas = 0, ultimo = -1;
+
+    boton.onclick = () => {
+      boton.disabled = true;
+      plan.classList.add("girando");
+      let n = 0;
+      const t = setInterval(() => {
+        plan.textContent = PLANES[Math.floor(Math.random() * PLANES.length)];
+        if (++n > 12) {
+          clearInterval(t);
+          let i;
+          do { i = Math.floor(Math.random() * PLANES.length); } while (i === ultimo);
+          ultimo = i;
+          plan.textContent = PLANES[i];
+          plan.classList.remove("girando");
+          tiradas++;
+          nivel.textContent = `Tiradas: ${tiradas} · ${NIVELES[Math.min(Math.floor(tiradas / 3), NIVELES.length - 1)]}`;
+          boton.disabled = false;
+        }
+      }, 60);
+    };
+  </script>
+</body>
+</html>

@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nuevo proyecto</title>
+  <link rel="stylesheet" href="../../style.css">
+  <style>
+    .caja { max-width: 720px; margin: 0 auto; padding: 72px 24px; }
+    .volver { font-family: var(--mono); font-size: 13px; color: var(--suave); }
+  </style>
+</head>
+<body>
+  <div class="caja">
+    <a class="volver" href="../../">← volver</a>
+    <p class="tag" style="margin-top:32px">proyecto nº ?</p>
+    <h1 style="font-size:clamp(36px,7vw,56px)">Nuevo proyecto</h1>
+    <p class="sub">Copia esta carpeta, cámbiale el nombre y empieza a romper cosas aquí.</p>
+
+    <div id="app" style="margin-top:32px"></div>
+  </div>
+
+  <script>
+    // Tu código aquí
+    document.getElementById("app").textContent = "Hola 👋";
+  </script>
+</body>
+</html>
