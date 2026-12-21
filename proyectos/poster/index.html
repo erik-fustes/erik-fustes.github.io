@@ -67,7 +67,7 @@
           <button data-detalle data-v="normal" class="activo">Calles</button>
           <button data-detalle data-v="maximo">Máximo detalle</button>
         </div>
-        <p class="nota">"Máximo detalle" incluye aceras y caminos: queda precioso, pero en zonas grandes tarda. La segunda vez que dibujes la misma zona se carga al instante.</p>
+        <p class="nota">"Máximo detalle" añade caminos y vías de servicio. Cambiar el nivel de detalle no vuelve a descargar nada.</p>
 
         <h3>2 · Estilo</h3>
         <div id="temas"></div>
@@ -99,7 +99,7 @@
     <section class="info">
       <article>
         <h2>🗺️ De dónde salen los datos</h2>
-        <p>De <b>OpenStreetMap</b>, el mapa libre hecho por millones de voluntarios. La página consulta la API <b>Overpass</b>, que permite pedir "todas las calles a menos de X metros de este punto", y dibuja cada vía según su categoría: autopistas, avenidas, calles residenciales, caminos…</p>
+        <p>De <b>OpenStreetMap</b>, el mapa libre hecho por millones de voluntarios, servido como <b>teselas vectoriales</b> por OpenFreeMap. Son trozos de mapa de unos 2 km de lado, ya precortados, que contienen calles, agua (también el mar), parques y vías de tren. La página descarga las teselas que tocan tu zona, las decodifica y dibuja cada vía según su categoría.</p>
       </article>
       <article>
         <h2>📐 Cómo se dibuja</h2>
@@ -107,12 +107,13 @@
       </article>
       <article>
         <h2>⚖️ Licencia</h2>
-        <p>Los datos de OpenStreetMap tienen licencia ODbL: puedes usar el póster libremente, también para venderlo, siempre que mantengas la atribución <i>© OpenStreetMap contributors</i>, que va incluida en la esquina.</p>
+        <p>Los datos de OpenStreetMap tienen licencia ODbL: puedes usar el póster libremente, también para venderlo, siempre que mantengas la atribución a OpenStreetMap y OpenMapTiles, que va incluida en la esquina del póster.</p>
       </article>
     </section>
   </div>
   <script src="../../lib/leaflet/leaflet.js"></script>
   <script src="../../lib/selector-zona.js?v=2"></script>
-  <script src="poster.js?v=2"></script>
+  <script src="../../lib/teselas.js?v=1"></script>
+  <script src="poster.js?v=3"></script>
 </body>
 </html>

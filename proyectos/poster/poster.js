@@ -1,12 +1,6 @@
-// Tu ciudad en un póster — datos © OpenStreetMap contributors (ODbL)
+// Tu ciudad en un póster — datos © OpenStreetMap contributors (ODbL), teselas OpenFreeMap / OpenMapTiles
 (() => {
   const $ = id => document.getElementById(id);
-
-  const OVERPASS = window.__OVERPASS__ || [
-    "https://overpass-api.de/api/interpreter",
-    "https://overpass.kumi.systems/api/interpreter",
-    "https://overpass.private.coffee/api/interpreter",
-  ];
 
   const TEMAS = {
     papel:     { nombre: "Papel",      bg: "#f4efe6", road: "#1d1b18", water: "#a9c4d4", park: "#d3dcbc", rail: "#6b655c", text: "#1d1b18" },
@@ -38,115 +32,47 @@
   };
 
   // ---------- Descarga de datos ----------
+  // ---------- Datos: teselas vectoriales de OpenFreeMap (esquema OpenMapTiles) ----------
+  // Clase de vía en OpenMapTiles → grosor del póster
+  const CLASE = { motorway: "motorway", trunk: "trunk", primary: "primary", secondary: "secondary", tertiary: "tertiary",
+    minor: "residential", service: "service", track: "track", path: "footway" };
   const NIVELES = {
-    basico: "motorway|motorway_link|trunk|trunk_link|primary|primary_link|secondary|secondary_link|tertiary|tertiary_link",
-    normal: "motorway|motorway_link|trunk|trunk_link|primary|primary_link|secondary|secondary_link|tertiary|tertiary_link|unclassified|residential|living_street|pedestrian",
-    maximo: Object.keys(ANCHO).join("|"),
+    basico: ["motorway", "trunk", "primary", "secondary", "tertiary"],
+    normal: ["motorway", "trunk", "primary", "secondary", "tertiary", "minor", "pedestrian"],
+    maximo: ["motorway", "trunk", "primary", "secondary", "tertiary", "minor", "pedestrian", "service", "track", "path"],
   };
-  function consulta(lat, lon, r, detalle) {
-    const a = `(around:${r},${lat},${lon})`;
-    return `[out:json][timeout:60];
-(
-  way["highway"~"^(${NIVELES[detalle] || NIVELES.normal})$"]${a};
-  way["waterway"~"^(river|canal)$"]${a};
-  way["natural"="water"]${a};
-  relation["natural"="water"]${a};
-  way["waterway"="riverbank"]${a};
-  way["leisure"="park"]${a};
-  way["railway"="rail"]${a};
-);
-out geom(${bboxDe(lat, lon, r)});`;
-  }
-
-  // ---------- Descarga robusta de Overpass ----------
-  // · Recorta la geometría al área pedida en el servidor: out geom(bbox)
-  // · Si un servidor tarda, lanza el siguiente en paralelo (gana el primero)
-  // · Detecta las páginas de error XML/HTML que Overpass devuelve con código 200
-  // · Muestra segundos y MB descargados, y guarda el resultado en caché
-  function bboxDe(lat, lon, r) {
-    const dLat = r / 110540, dLon = r / (111320 * Math.cos(lat * Math.PI / 180));
-    return `${(lat - dLat).toFixed(5)},${(lon - dLon).toFixed(5)},${(lat + dLat).toFixed(5)},${(lon + dLon).toFixed(5)}`;
-  }
-
-  async function overpassRapido(query, clave, onEstado, etiqueta = "datos") {
-    try {
-      const c = await caches.open("osm-cache-v1"), hit = await c.match("https://cache.local/" + encodeURIComponent(clave));
-      if (hit) { onEstado("Cargado desde la caché ⚡"); return await hit.json(); }
-    } catch (e) {}
-    const body = "data=" + encodeURIComponent(query);
-    const t0 = performance.now(); let bytes = 0, activos = 0, fin = false;
-    const ctrls = [];
-    const tick = setInterval(() => onEstado(`Descargando ${etiqueta} de OpenStreetMap… ${Math.round((performance.now() - t0) / 1000)} s` +
-      (bytes ? ` · ${(bytes / 1048576).toFixed(1)} MB` : " · esperando al servidor") + (activos > 1 ? ` · ${activos} servidores` : "")), 300);
-
-    const pedir = async (url) => {
-      const ctrl = new AbortController(); ctrls.push(ctrl); activos++;
-      const tm = setTimeout(() => ctrl.abort(), 120000);
-      try {
-        const res = await fetch(url, { method: "POST", body, signal: ctrl.signal, headers: { "Content-Type": "application/x-www-form-urlencoded" } });
-        if (res.status === 429) throw new Error("servidor saturado (429)");
-        if (res.status === 504) throw new Error("servidor sin respuesta a tiempo (504)");
-        if (!res.ok) throw new Error("HTTP " + res.status);
-        const reader = res.body.getReader(), dec = new TextDecoder(); let txt = "", n = 0;
-        for (;;) {
-          const { done, value } = await reader.read(); if (done) break;
-          n += value.length; if (n > bytes) bytes = n; txt += dec.decode(value, { stream: true });
-        }
-        txt += dec.decode();
-        if (/^\s*</.test(txt)) {                                    // página de error de Overpass
-          const m = txt.match(/(runtime error|Error)[^<]*?:\s*([^<]+)/i);
-          const msg = m ? m[2].trim() : "respuesta no válida";
-          throw new Error(/timed out|timeout/i.test(msg) ? "consulta demasiado pesada (tiempo agotado en el servidor)" :
-            /memory/i.test(msg) ? "consulta demasiado grande para el servidor" : msg.slice(0, 120));
-        }
-        const json = JSON.parse(txt);
-        if (json.remark && /error/i.test(json.remark) && !(json.elements || []).length) throw new Error(json.remark.slice(0, 120));
-        return { json, txt };
-      } finally { clearTimeout(tm); activos--; }
-    };
-
-    try {
-      // Arranque escalonado: servidor 1 ya; el 2 a los 8 s (o antes si el 1 falla); el 3 a los 16 s
-      const res = await new Promise((resolve, reject) => {
-        let pend = OVERPASS.length, errores = [], idx = 0;
-        const lanzar = () => {
-          if (fin || idx >= OVERPASS.length) return;
-          const url = OVERPASS[idx++];
-          pedir(url).then(r => { if (!fin) { fin = true; resolve(r); } })
-            .catch(e => { errores.push(e); lanzar(); if (--pend === 0 && !fin) reject(errores.find(x => x.name !== "AbortError") || errores[0]); });
-        };
-        lanzar(); setTimeout(lanzar, 8000); setTimeout(lanzar, 16000);
-      });
-      try { const c = await caches.open("osm-cache-v1"); await c.put("https://cache.local/" + encodeURIComponent(clave), new Response(res.txt, { headers: { "Content-Type": "application/json" } })); } catch (e) {}
-      return res.json;
-    } finally { fin = true; clearInterval(tick); ctrls.forEach(c => c.abort()); }
-  }
 
   async function descargar(lat, lon, r, detalle) {
-    const json = await overpassRapido(consulta(lat, lon, r, detalle), `poster|${lat.toFixed(4)}|${lon.toFixed(4)}|${r}|${detalle}`, estado, "calles");
+    const t = await Teselas.cargar(lat, lon, r, { capas: ["transportation", "water", "waterway", "park", "landcover"], onEstado: estado });
     estado("Procesando…");
-    return procesar(json, lat, lon);
+    return procesar(t, detalle);
   }
 
-  // Convierte a metros alrededor del centro (proyección equirectangular local)
-  function procesar(json, lat0, lon0) {
-    const kx = 111320 * Math.cos(lat0 * Math.PI / 180), ky = 110540;
-    const P = g => g.filter(Boolean).map(p => [(p.lon - lon0) * kx, -(p.lat - lat0) * ky]);
-    // Las líneas recortadas por el servidor traen null donde salen del área: se parten en tramos
-    const tramos = g => { const out = []; let cur = []; for (const p of g) { if (p) cur.push(p); else { if (cur.length > 1) out.push(cur); cur = []; } } if (cur.length > 1) out.push(cur); return out.map(P); };
+  // Convierte a coordenadas del póster (y hacia abajo) y clasifica
+  function procesar(t, detalle) {
+    const nivel = new Set(NIVELES[detalle] || NIVELES.normal);
+    const F = g => g.map(([x, y]) => [x, -y]);
     const d = { roads: [], waterA: [], waterL: [], parks: [], rail: [] };
-    for (const el of json.elements) {
-      const t = el.tags || {};
-      if (el.type === "relation") {
-        for (const m of el.members || []) if (m.geometry && m.role === "outer") d.waterA.push(P(m.geometry));
-        continue;
+    for (const l of t.lineas) {
+      const p = l.props;
+      if (p.brunnel === "tunnel") continue;
+      if (l.capa === "transportation") {
+        if (p.class === "rail" && (!p.subclass || p.subclass === "rail")) { d.rail.push(F(l.g)); continue; }
+        const peat = p.class === "path" && p.subclass === "pedestrian";
+        const tipo = peat ? "pedestrian" : p.class;
+        if (!nivel.has(tipo)) continue;
+        let c = peat ? "pedestrian" : CLASE[p.class]; if (!c) continue;
+        if (p.ramp && ANCHO[c + "_link"]) c += "_link";
+        d.roads.push({ c, g: F(l.g) });
+      } else if (l.capa === "waterway") {
+        const w = { river: 5, canal: 3.5, stream: 1.5 }[p.class]; if (w) d.waterL.push({ w, g: F(l.g) });
       }
-      if (!el.geometry) continue;
-      if (t.highway) for (const g of tramos(el.geometry)) d.roads.push({ c: t.highway, g });
-      else if (t.natural === "water" || t.waterway === "riverbank") d.waterA.push(P(el.geometry));
-      else if (t.waterway) for (const g of tramos(el.geometry)) d.waterL.push({ w: t.waterway === "river" ? 5 : 3.5, g });
-      else if (t.leisure || t.landuse) d.parks.push(P(el.geometry));
-      else if (t.railway) for (const g of tramos(el.geometry)) d.rail.push(g);
+    }
+    for (const q of t.poligonos) {
+      const anillos = q.anillos.map(F);
+      if (q.capa === "water" && q.props.brunnel !== "tunnel") d.waterA.push(anillos);
+      else if (q.capa === "park") d.parks.push(anillos);
+      else if (q.capa === "landcover" && ["wood", "grass"].includes(q.props.class)) d.parks.push(anillos);
     }
     d.roads.sort((a, b) => ORDEN.indexOf(a.c) - ORDEN.indexOf(b.c));
     return d;
@@ -191,8 +117,8 @@ out geom(${bboxDe(lat, lon, r)});`;
 
     if (S.datos) {
       const d = S.datos, g = S.grosor * k * (2000 / S.radio) ** 0.35;
-      for (const p of d.parks) c.poly(tr(p), T.park);
-      for (const p of d.waterA) c.poly(tr(p), T.water);
+      for (const p of d.parks) c.poly(p.map(tr), T.park);
+      for (const p of d.waterA) c.poly(p.map(tr), T.water);
       for (const w of d.waterL) c.line(tr(w.g), T.water, w.w * g * 1.6);
       for (const r of d.roads) c.line(tr(r.g), T.road, (ANCHO[r.c] || 0.6) * g);
       for (const r of d.rail) c.line(tr(r), T.rail, 1.6 * g, [4 * k, 3 * k]);
@@ -209,7 +135,7 @@ out geom(${bboxDe(lat, lon, r)});`;
     c.rect(W * k / 2 - 40 * k, ty + 190 * k, 80 * k, 2 * k, T.text);
     c.text(S.sub || coords(...S.centro), W * k / 2, ty + 245 * k, 22 * k, T.text,
       `${serif ? "italic 400" : "500"} ${22 * k}px ${serif ? "Georgia, serif" : "ui-monospace, Menlo, Consolas, monospace"}`, 3 * k);
-    c.text("© OpenStreetMap contributors", W * k - 40 * k, H * k - 28 * k, 11 * k, T.text, `400 ${11 * k}px system-ui, sans-serif`, 0, "right", 0.55);
+    c.text("© OpenStreetMap contributors · © OpenMapTiles · OpenFreeMap", W * k - 40 * k, H * k - 28 * k, 11 * k, T.text, `400 ${11 * k}px system-ui, sans-serif`, 0, "right", 0.55);
   }
 
   // Adaptador canvas 2D
@@ -219,7 +145,11 @@ out geom(${bboxDe(lat, lon, r)});`;
       save() { ctx.save(); }, restore() { ctx.restore(); },
       clipCircle(x, y, r) { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.clip(); },
       clipRect(x, y, w, h) { ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip(); },
-      poly(pts, col) { if (pts.length < 3) return; ctx.beginPath(); ctx.moveTo(...pts[0]); for (const p of pts) ctx.lineTo(...p); ctx.closePath(); ctx.fillStyle = col; ctx.fill(); },
+      poly(anillos, col) {   // varios anillos: exterior + huecos (regla par-impar)
+        ctx.beginPath();
+        for (const r of anillos) { if (r.length < 3) continue; ctx.moveTo(...r[0]); for (const p of r) ctx.lineTo(...p); ctx.closePath(); }
+        ctx.fillStyle = col; ctx.fill("evenodd");
+      },
       line(pts, col, w, dash) {
         if (pts.length < 2) return;
         ctx.beginPath(); ctx.moveTo(...pts[0]); for (const p of pts) ctx.lineTo(...p);
@@ -248,7 +178,10 @@ out geom(${bboxDe(lat, lon, r)});`;
       save() {}, restore() { while (open.length) out.push(open.pop()); },
       clipCircle(x, y, r) { const id = "c" + clipN++; out.push(`<clipPath id="${id}"><circle cx="${f(x)}" cy="${f(y)}" r="${f(r)}"/></clipPath><g clip-path="url(#${id})">`); open.push("</g>"); },
       clipRect(x, y, w, h) { const id = "c" + clipN++; out.push(`<clipPath id="${id}"><rect x="${f(x)}" y="${f(y)}" width="${f(w)}" height="${f(h)}"/></clipPath><g clip-path="url(#${id})">`); open.push("</g>"); },
-      poly(p, col) { if (p.length >= 3) out.push(`<polygon points="${pts(p)}" fill="${col}"/>`); },
+      poly(anillos, col) {
+        const d = anillos.filter(r => r.length >= 3).map(r => "M" + r.map(([x, y]) => f(x) + "," + f(y)).join("L") + "Z").join("");
+        if (d) out.push(`<path d="${d}" fill="${col}" fill-rule="evenodd"/>`);
+      },
       line(p, col, w, dash) { if (p.length >= 2) out.push(`<polyline points="${pts(p)}" fill="none" stroke="${col}" stroke-width="${f(Math.max(0.3, w))}" stroke-linecap="round" stroke-linejoin="round"${dash ? ` stroke-dasharray="${dash.join(" ")}"` : ""}/>`); },
       ring(x, y, r, col, w) { out.push(`<circle cx="${f(x)}" cy="${f(y)}" r="${f(r)}" fill="none" stroke="${col}" stroke-width="${w}"/>`); },
       text(t, x, y, size, col, font, spacing = 0, align = "center", alpha = 1) {
@@ -285,7 +218,8 @@ out geom(${bboxDe(lat, lon, r)});`;
     try {
       S.datos = null; render();
       const t0 = performance.now();
-      S.datos = await descargar(...S.centro, S.radio, S.detalle);
+      S.teselas = await Teselas.cargar(...S.centro, S.radio, { capas: ["transportation", "water", "waterway", "park", "landcover"], onEstado: estado });
+      S.datos = procesar(S.teselas, S.detalle);
       const n = S.datos.roads.length;
       estado(`${n.toLocaleString("es-ES")} calles · ${((performance.now() - t0) / 1000).toFixed(1)} s`);
       render();
@@ -332,7 +266,7 @@ out geom(${bboxDe(lat, lon, r)});`;
   }
   const grupo = (sel, key, rerender = true) => document.querySelectorAll(sel).forEach(b => b.onclick = () => {
     S[key] = b.dataset.v; document.querySelectorAll(sel).forEach(x => x.classList.toggle("activo", x === b));
-    if (key === "detalle") cargar(false);
+    if (key === "detalle") { if (S.teselas) { S.datos = procesar(S.teselas, S.detalle); render(); } else cargar(false); }
     else { if (key === "forma" && sel) sel.setForma(S.forma === "circulo" ? "circulo" : "cuadrado"); if (rerender) render(); }
   });
   grupo("[data-forma]", "forma"); grupo("[data-fuente]", "fuente"); grupo("[data-detalle]", "detalle");
@@ -357,6 +291,5 @@ out geom(${bboxDe(lat, lon, r)});`;
 
   // Arranque (window.__MOCK__ permite probar sin red)
   $("titulo").value = S.nombre;
-  if (window.__MOCK__) { S.datos = procesar(window.__MOCK__, ...S.centro); render(); estado("Datos de prueba"); }
-  else { render(); setTimeout(() => cargar(), 100); }
+  render(); setTimeout(() => cargar(), 100);
 })();

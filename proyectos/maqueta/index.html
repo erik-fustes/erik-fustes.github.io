@@ -102,7 +102,7 @@
     <section class="info">
       <article>
         <h2>🏢 ¿De dónde sale la altura?</h2>
-        <p>OpenStreetMap guarda para muchos edificios su altura (<code>height</code>) o su número de plantas (<code>building:levels</code>). Si está, se usa: plantas × 3,1 m. Si no, se estima por el tipo de edificio (casa, bloque, iglesia…) con una pequeña variación para que no quede todo plano. Cuanto mejor esté cartografiado tu barrio, más fiel será la maqueta.</p>
+        <p>OpenStreetMap guarda para muchos edificios su altura (<code>height</code>) o su número de plantas (<code>building:levels</code>). Las teselas de OpenFreeMap ya traen la altura calculada (<code>render_height</code>). Cuando no hay dato, se estima por la superficie del edificio, con una pequeña variación para que no quede todo plano. Los patios interiores se respetan. Cuanto mejor esté cartografiado tu barrio, más fiel será la maqueta.</p>
       </article>
       <article>
         <h2>🖨️ Consejos de impresión</h2>
@@ -116,12 +116,13 @@
       <article>
         <h2>⚙️ Cómo se construye</h2>
         <p>Cada edificio es un polígono que se extruye a su altura a escala, hundido 0,2 mm en la base para que quede soldado. Las calles son prismas a lo largo de cada tramo. El relieve es una malla cerrada creada con una rejilla de 36×36 elevaciones e interpolación bilineal. El STL se genera en tu navegador, en milímetros, con Z hacia arriba.</p>
-        <p class="nota">Datos © OpenStreetMap contributors (ODbL) · Elevación: Copernicus DEM vía Open-Meteo.</p>
+        <p class="nota">Datos © OpenStreetMap contributors (ODbL) · Teselas: OpenFreeMap / © OpenMapTiles · Elevación: Copernicus DEM vía Open-Meteo.</p>
       </article>
     </section>
   </div>
   <script src="../../lib/leaflet/leaflet.js"></script>
   <script src="../../lib/selector-zona.js?v=2"></script>
-  <script type="module" src="maqueta.js?v=2"></script>
+  <script src="../../lib/teselas.js?v=1"></script>
+  <script type="module" src="maqueta.js?v=3"></script>
 </body>
 </html>
