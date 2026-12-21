@@ -57,13 +57,22 @@ if (typeof document !== "undefined") {
 
   async function cargar() {
     if (window.__MOCK__) return window.__MOCK__;
+    // 1) Copia local generada por GitHub Actions (rápida y fiable)
+    try {
+      const r = await fetch("municipios.json", { cache: "no-cache" });
+      if (r.ok) { const d = await r.json(); if (d.length > 1000) return d; }
+    } catch (e) {}
+    // 2) Caché del navegador
     try {
       const c = JSON.parse(localStorage.getItem(CACHE) || "null");
       if (c && Date.now() - c.t < 7 * 864e5) return c.d;
     } catch (e) {}
+    // 3) Wikidata en directo (respaldo)
     const url = "https://query.wikidata.org/sparql?format=json&query=" + encodeURIComponent(SPARQL);
-    const r = await fetch(url, { headers: { Accept: "application/sparql-results+json" } });
-    if (!r.ok) throw new Error(r.status);
+    const ctrl = new AbortController();
+    setTimeout(() => ctrl.abort(), 45000);
+    const r = await fetch(url, { signal: ctrl.signal });
+    if (!r.ok) throw new Error("HTTP " + r.status);
     const j = await r.json();
     const d = j.results.bindings
       .map(b => ({ n: b.name.value, p: b.pop ? Math.round(+b.pop.value) : null, a: b.area ? b.area.value : null }))
@@ -149,7 +158,8 @@ if (typeof document !== "undefined") {
     $("total").textContent = d.length.toLocaleString("es-ES");
     marcador();
     nueva();
-  }).catch(() => {
-    $("cargando").textContent = "Wikidata no responde ahora mismo. Prueba a recargar en un rato.";
+  }).catch(err => {
+    $("cargando").textContent = "No he podido cargar los municipios (" + (err.name === "AbortError" ? "tiempo agotado" : err.message) +
+      "). Prueba a recargar en un rato.";
   });
 }

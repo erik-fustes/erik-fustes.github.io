@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Simulador de feromonas de hormigas</title>
+  <link rel="stylesheet" href="../../style.css">
+  <style>
+    .caja { max-width: 1100px; margin: 0 auto; padding: 48px 20px 80px; }
+    .volver { font-family: var(--mono); font-size: 13px; color: var(--suave); }
+    .lab { display: grid; grid-template-columns: 1fr 290px; gap: 20px; margin-top: 24px; align-items: start; }
+    @media (max-width: 900px) { .lab { grid-template-columns: 1fr; } }
+    .lienzo { border: 2px solid var(--borde); border-radius: 12px; overflow: hidden; box-shadow: 5px 5px 0 var(--borde); background: #101218; }
+    canvas { display: block; width: 100%; height: auto; cursor: crosshair; touch-action: none; }
+    .stats { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin-top: 14px; font-family: var(--mono); font-size: 12px; color: var(--suave); }
+    @media (max-width: 700px) { .stats { grid-template-columns: repeat(3, 1fr); } }
+    .stats b { display: block; font: 700 20px system-ui, sans-serif; color: var(--tinta); }
+    .dot { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; vertical-align: 0; }
+    .panel { background: var(--card); border: 2px solid var(--borde); border-radius: 12px; padding: 16px; font-size: 14px; }
+    .panel h3 { font-size: 12px; font-family: var(--mono); text-transform: uppercase; letter-spacing: .1em; color: var(--acento); margin: 16px 0 8px; }
+    .panel h3:first-child { margin-top: 0; }
+    .fila { display: flex; flex-wrap: wrap; gap: 6px; }
+    .panel button {
+      font: 600 13px system-ui, sans-serif; padding: 7px 10px; cursor: pointer;
+      background: transparent; color: var(--tinta); border: 1.5px solid var(--borde); border-radius: 8px;
+    }
+    .panel button.activo { background: var(--tinta); color: var(--fondo); }
+    .ctl { margin: 8px 0; }
+    .ctl label { display: flex; justify-content: space-between; font-size: 13px; }
+    .ctl label span { font-family: var(--mono); color: var(--suave); }
+    .ctl input[type=range] { width: 100%; accent-color: var(--acento); }
+    .ctl small { display: block; color: var(--suave); font-size: 11.5px; line-height: 1.35; }
+    .ciencia { margin-top: 56px; display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    @media (max-width: 800px) { .ciencia { grid-template-columns: 1fr; } }
+    .ciencia article { background: var(--card); border: 2px solid var(--borde); border-radius: 12px; padding: 20px 22px; }
+    .ciencia h2 { font-size: 20px; margin: 0 0 8px; }
+    .ciencia p, .ciencia li { color: var(--tinta); font-size: 15px; }
+    .ciencia .ancho { grid-column: 1 / -1; }
+    .formula { font-family: var(--mono); font-size: 13.5px; background: var(--fondo); border-radius: 8px; padding: 10px 12px; margin: 8px 0; overflow-x: auto; white-space: pre; }
+    .pista { font-size: 13px; color: var(--suave); margin-top: 10px; }
+    .ref { font-size: 13px; color: var(--suave); }
+  </style>
+</head>
+<body>
+  <div class="caja">
+    <a class="volver" href="../../">← volver</a>
+    <p class="tag" style="margin-top:28px">inteligencia de enjambre</p>
+    <h1 style="font-size:clamp(32px,6vw,54px)">El camino de las hormigas</h1>
+    <p class="sub" style="max-width:720px">Ninguna hormiga conoce el camino. Cada una solo huele el suelo y deja su propio rastro. El camino aparece igualmente. Dibuja paredes, pon comida y observa cómo la colonia se reorganiza.</p>
+
+    <div class="lab">
+      <div>
+        <div class="lienzo"><canvas id="mundo"></canvas></div>
+        <div class="stats">
+          <div><b id="s-comida">0</b>comida en el nido</div>
+          <div><b id="s-queda">0</b>comida restante</div>
+          <div><b id="s-busca">0</b><span class="dot" style="background:#ddd;border:1px solid #888"></span>buscando</div>
+          <div><b id="s-lleva">0</b><span class="dot" style="background:#ffd23d"></span>con comida</div>
+          <div><b id="s-perd">0</b><span class="dot" style="background:#ff3df2"></span>perdidas</div>
+          <div><b id="s-tick">0</b>ticks</div>
+        </div>
+        <p class="pista">🖱️ Pinta sobre el mapa con la herramienta elegida. Prueba el escenario <b>Doble puente</b>, espera a que se forme el camino y luego <b>tapa la rama corta con una pared</b>: verás cómo la colonia "olvida" el rastro y encuentra la ruta larga.</p>
+      </div>
+
+      <aside class="panel">
+        <h3>Herramienta</h3>
+        <div class="fila">
+          <button data-tool="comida" class="activo">🍎 Comida</button>
+          <button data-tool="pared">🧱 Pared</button>
+          <button data-tool="borrar">🧽 Borrar</button>
+          <button data-tool="nido">🏠 Nido</button>
+        </div>
+        <div class="ctl"><label>Pincel <span id="v-brush"></span></label><input id="r-brush" type="range" min="1" max="8" step="1" value="3"></div>
+
+        <h3>Escenario</h3>
+        <div class="fila">
+          <button data-esc="campo">Campo abierto</button>
+          <button data-esc="puente">Doble puente</button>
+          <button data-esc="laberinto">Laberinto</button>
+          <button data-esc="vacio">Vacío</button>
+        </div>
+
+        <h3>Mapa de calor</h3>
+        <div class="fila">
+          <button data-heat="ambas" class="activo">Ambas</button>
+          <button data-heat="comida">🟠 A comida</button>
+          <button data-heat="casa">🔵 A casa</button>
+          <button data-heat="ninguna">Ninguna</button>
+        </div>
+        <label style="display:block;margin-top:8px;font-size:13px"><input type="checkbox" id="verh" checked> Mostrar hormigas</label>
+
+        <h3>Feromonas</h3>
+        <div class="ctl"><label>Evaporación ρ <span id="v-evap"></span></label>
+          <input id="r-evap" data-pct="1" type="range" min="0.001" max="0.05" step="0.001" value="0.012">
+          <small>Alta: el rastro se olvida rápido y la colonia se adapta. Baja: se fijan caminos viejos.</small></div>
+        <div class="ctl"><label>Difusión D <span id="v-diff"></span></label>
+          <input id="r-diff" data-pct="1" type="range" min="0" max="0.4" step="0.01" value="0.10">
+          <small>Cuánto se extiende el olor a las celdas vecinas.</small></div>
+        <div class="ctl"><label>Alcance del depósito τ <span id="v-tau"></span></label>
+          <input id="r-tau" type="range" min="50" max="800" step="10" value="260">
+          <small>La hormiga deposita menos cuanto más tiempo lleva lejos de su última fuente.</small></div>
+
+        <h3>Hormigas</h3>
+        <div class="ctl"><label>Número <span id="v-ants"></span></label><input id="r-ants" type="range" min="20" max="1500" step="10" value="500"></div>
+        <div class="ctl"><label>Exploración <span id="v-explore"></span></label>
+          <input id="r-explore" type="range" min="0" max="0.8" step="0.01" value="0.25">
+          <small>Ruido en el giro. Sin exploración no descubren comida nueva; con mucha no siguen rastros.</small></div>
+        <div class="ctl"><label>Umbral de "perdida" <span id="v-lost"></span></label>
+          <input id="r-lost" type="range" min="200" max="3000" step="50" value="1100">
+          <small>Ticks sin tocar nido ni comida. Las perdidas dejan de marcar para no contaminar el mapa.</small></div>
+
+        <h3>Simulación</h3>
+        <div class="ctl"><label>Velocidad <span id="v-speed"></span></label><input id="r-speed" type="range" min="1" max="12" step="1" value="3"></div>
+        <div class="fila">
+          <button id="pausa">⏸ Pausa</button>
+          <button id="limpiar">💨 Borrar feromonas</button>
+        </div>
+      </aside>
+    </div>
+
+    <section class="ciencia">
+      <article>
+        <h2>🐜 Estigmergia</h2>
+        <p>Las hormigas no se comunican directamente, sino <b>modificando el entorno</b>. Cada una deja una señal química en el suelo y las demás reaccionan a ella. El biólogo francés Pierre-Paul Grassé llamó a esto <i>estigmergia</i> en 1959, estudiando cómo construyen sus nidos las termitas.</p>
+        <p>Es <b>inteligencia colectiva sin jefe</b>: ninguna hormiga tiene un mapa, y el camino óptimo emerge de miles de decisiones locales y casi aleatorias.</p>
+      </article>
+
+      <article>
+        <h2>🌉 El experimento del doble puente</h2>
+        <p>Deneubourg, Goss y colaboradores (1989–1990) conectaron un nido de hormiga argentina (<i>Linepithema humile</i>) con comida mediante dos puentes de distinta longitud. Al principio las hormigas se reparten al azar, pero las que van por el corto <b>vuelven antes</b> y refuerzan su rastro más a menudo. Ese bucle de <b>retroalimentación positiva</b> hace que, en minutos, casi toda la colonia use el camino corto.</p>
+        <p>El escenario <i>Doble puente</i> reproduce este montaje.</p>
+      </article>
+
+      <article>
+        <h2>💨 Evaporar es olvidar</h2>
+        <p>Si la feromona fuera eterna, la colonia nunca abandonaría un camino malo o una fuente agotada. La <b>evaporación</b> funciona como una memoria que se borra sola: solo sobreviven los rastros que se refuerzan constantemente.</p>
+        <p>Experimenta: con ρ muy baja, bloquea un camino ya formado y verás hormigas atascadas siguiendo rastros obsoletos. Con ρ alta se adaptan rápido, pero les cuesta consolidar rutas largas.</p>
+      </article>
+
+      <article>
+        <h2>🧮 De las hormigas a los algoritmos</h2>
+        <p>En 1992 Marco Dorigo convirtió esta idea en un método de optimización: <b>Ant Colony Optimization (ACO)</b>. Unas "hormigas virtuales" recorren un grafo, depositan feromona según la calidad de su solución y esta se evapora en cada iteración. Se usa en problemas como el del viajante (TSP), el enrutamiento de redes o la planificación de rutas de reparto.</p>
+        <div class="formula">τᵢⱼ ← (1 − ρ)·τᵢⱼ + Σₖ Δτᵢⱼᵏ</div>
+        <p class="ref">Actualización clásica de feromona en ACO: evaporación más el depósito de cada hormiga k.</p>
+      </article>
+
+      <article class="ancho">
+        <h2>⚙️ El modelo de este simulador</h2>
+        <p>Es un modelo <b>basado en agentes</b> sobre una rejilla de 200 × 125 celdas, con <b>dos campos de feromona</b>:</p>
+        <ul>
+          <li><b style="color:#3c8cff">Rastro a casa</b>: lo deja quien sale a buscar. Sirve para volver.</li>
+          <li><b style="color:#f08a1e">Rastro a comida</b>: lo deja quien vuelve cargada. Sirve para encontrar la fuente.</li>
+        </ul>
+        <p>En cada tick, cada hormiga:</p>
+        <ol>
+          <li><b>Deposita</b> en su celda una cantidad que decae con el tiempo t desde la última fuente (nido o comida). Así el rastro tiene <i>gradiente</i>: huele más fuerte cerca del origen.
+            <div class="formula">q(t) = q₀ · e^(−t/τ)</div></li>
+          <li><b>Huele</b> con tres sensores (izquierda, centro y derecha, a ±34° y 4,5 celdas) el campo contrario al que deposita, y gira hacia el que huele más. Si un sensor toca comida, va a por ella.</li>
+          <li>Añade un <b>giro aleatorio</b> (exploración) y avanza. Si choca con una pared, rebota.</li>
+          <li>Si encuentra comida la recoge, da media vuelta y reinicia t. Si llega al nido con comida, la deja.</li>
+        </ol>
+        <p>Después, cada campo se <b>difunde</b> a las 4 vecinas y se <b>evapora</b>:</p>
+        <div class="formula">φ'(x,y) = (1 − ρ) · [ (1 − D)·φ(x,y) + D · ¼ Σ φ(vecinas) ]</div>
+        <p>Una hormiga está <b style="color:#ff3df2">perdida</b> si lleva más ticks que el umbral sin tocar el nido ni la comida. Entonces deja de depositar (para no reforzar rastros erróneos) y explora más.</p>
+        <p class="ref"><b>Simplificaciones honestas:</b> las hormigas reales no usan dos feromonas puras. Muchas especies combinan el rastro químico con integración de camino (cuentan pasos y dirección), referencias visuales y la posición del sol. El reconocimiento del nido a corta distancia imita esas pistas. Los valores numéricos están elegidos para que se vea bien, no medidos en laboratorio.</p>
+        <p class="ref">Referencias: Grassé, P.-P. (1959), <i>Insectes Sociaux</i> · Goss, S. et al. (1989), "Self-organized shortcuts in the Argentine ant", <i>Naturwissenschaften</i> · Deneubourg, J.-L. et al. (1990), "The self-organizing exploratory pattern of the Argentine ant", <i>Journal of Insect Behavior</i> · Dorigo, M. (1992), tesis doctoral, Politecnico di Milano.</p>
+      </article>
+    </section>
+  </div>
+  <script src="sim.js"></script>
+</body>
+</html>

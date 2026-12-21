@@ -5,6 +5,14 @@
 
 const PROYECTOS = [
   {
+    titulo: "El camino de las hormigas",
+    descripcion: "Simulador de feromonas: rastros, evaporación, paredes y el experimento del doble puente. Con la ciencia detrás.",
+    emoji: "🐜",
+    url: "proyectos/hormigas/",
+    etiquetas: ["simulación", "ciencia", "js"],
+    fecha: "2026-12-21",
+  },
+  {
     titulo: "¿Existe este pueblo?",
     descripcion: "¿Municipio real de España o invento de un algoritmo? Adivina. Más difícil de lo que parece.",
     emoji: "🪧",
