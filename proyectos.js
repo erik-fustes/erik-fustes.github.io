@@ -5,6 +5,14 @@
 
 const PROYECTOS = [
   {
+    titulo: "Tu ciudad en 3D",
+    descripcion: "Maqueta imprimible de cualquier barrio: edificios con su altura real, calles y relieve del terreno. Vista 3D y descarga en STL, también por piezas para varios colores.",
+    emoji: "🏙️",
+    url: "proyectos/maqueta/",
+    etiquetas: ["impresión 3d", "datos", "herramienta", "3d"],
+    fecha: "2026-12-21",
+  },
+  {
     titulo: "Tu ciudad en un póster",
     descripcion: "Cualquier lugar del mundo dibujado solo con sus calles, ríos y parques. Datos de OpenStreetMap, 7 estilos y descarga en PNG o SVG para imprimir.",
     emoji: "🗺️",

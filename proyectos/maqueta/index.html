@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tu ciudad en 3D — maqueta imprimible</title>
+  <link rel="stylesheet" href="../../style.css">
+  <style>
+    .caja { max-width: 1180px; margin: 0 auto; padding: 48px 20px 80px; }
+    .volver { font-family: var(--mono); font-size: 13px; color: var(--suave); }
+    .taller { display: grid; grid-template-columns: 330px 1fr; gap: 24px; margin-top: 28px; align-items: start; }
+    @media (max-width: 900px) { .taller { grid-template-columns: 1fr; } }
+    .panel { background: var(--card); border: 2px solid var(--borde); border-radius: 12px; padding: 18px; font-size: 14px; }
+    .panel h3 { font-size: 12px; font-family: var(--mono); text-transform: uppercase; letter-spacing: .1em; color: var(--acento); margin: 18px 0 8px; }
+    .panel h3:first-child { margin-top: 0; }
+    .fila { display: flex; flex-wrap: wrap; gap: 6px; }
+    .panel button { font: 600 13px system-ui, sans-serif; padding: 7px 10px; cursor: pointer; background: transparent; color: var(--tinta); border: 1.5px solid var(--borde); border-radius: 8px; }
+    .panel button.activo { background: var(--tinta); color: var(--fondo); }
+    .panel button:disabled { opacity: .5; cursor: wait; }
+    #lugares button { font-size: 12px; padding: 5px 8px; }
+    form { display: flex; gap: 6px; }
+    input[type=text] { flex: 1; font: 15px system-ui, sans-serif; padding: 9px 11px; border: 1.5px solid var(--borde); border-radius: 8px; background: var(--fondo); color: var(--tinta); min-width: 0; }
+    .ctl label { display: flex; justify-content: space-between; font-size: 13px; margin-top: 8px; }
+    .ctl label span { font-family: var(--mono); color: var(--suave); }
+    .ctl input[type=range] { width: 100%; accent-color: var(--acento); }
+    .chk { display: block; font-size: 13.5px; margin-top: 6px; }
+    .nota { font-size: 12px; color: var(--suave); line-height: 1.4; margin-top: 6px; }
+    .estado { font-size: 12.5px; color: var(--suave); margin-top: 10px; min-height: 18px; }
+    .estado.error { color: #c0392b; }
+    .descargas { display: grid; gap: 6px; }
+    .descargas button.prin { padding: 11px; font-size: 14px; background: var(--acento); color: #fff; border-color: var(--borde); }
+    .visor { border: 2px solid var(--borde); border-radius: 12px; overflow: hidden; box-shadow: 5px 5px 0 var(--borde); cursor: grab; }
+    #vista canvas { display: block; width: 100% !important; height: auto !important; }
+    .stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 14px; font-family: var(--mono); font-size: 12px; color: var(--suave); }
+    @media (max-width: 700px) { .stats { grid-template-columns: repeat(3, 1fr); } }
+    .stats b { display: block; font: 700 18px system-ui, sans-serif; color: var(--tinta); }
+    .info { margin-top: 48px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+    @media (max-width: 800px) { .info { grid-template-columns: 1fr; } }
+    .info article { background: var(--card); border: 2px solid var(--borde); border-radius: 12px; padding: 18px 20px; font-size: 14.5px; }
+    .info h2 { font-size: 18px; margin: 0 0 6px; }
+    .info li { margin: 4px 0; }
+  </style>
+</head>
+<body>
+  <div class="caja">
+    <a class="volver" href="../../">← volver</a>
+    <p class="tag" style="margin-top:28px">impresión 3D</p>
+    <h1 style="font-size:clamp(32px,6vw,54px)">Tu ciudad en 3D</h1>
+    <p class="sub" style="max-width:720px">Una maqueta imprimible de cualquier barrio del mundo: edificios con su altura real, calles en relieve y, si quieres, el relieve del terreno. Descárgala en STL y mándala a tu impresora.</p>
+
+    <div class="taller">
+      <aside class="panel">
+        <h3>Lugar</h3>
+        <form id="buscar"><input type="text" id="q" placeholder="Barrio, plaza, monumento…"><button type="submit">Buscar</button></form>
+        <div class="fila" id="lugares" style="margin-top:8px"></div>
+        <div class="ctl"><label>Radio <span id="v-radio"></span></label><input id="radio" type="range" min="150" max="1500" step="50" value="500"></div>
+        <p class="nota">Más de ~800 m en centros urbanos densos genera archivos muy pesados.</p>
+        <div class="estado" id="estado"></div>
+
+        <h3>Maqueta</h3>
+        <div class="fila">
+          <button data-forma="circulo" class="activo">◯ Redonda</button>
+          <button data-forma="cuadrado">▢ Cuadrada</button>
+        </div>
+        <div class="ctl"><label>Tamaño <span id="v-tam"></span></label><input id="tam" type="range" min="60" max="220" step="10" value="120"></div>
+        <div class="ctl"><label>Exageración vertical <span id="v-exag"></span></label><input id="exag" type="range" min="1" max="4" step="0.1" value="1.5"></div>
+        <div class="ctl"><label>Grosor de la base <span id="v-base"></span></label><input id="base" type="range" min="1.5" max="6" step="0.5" value="3"></div>
+        <label class="chk"><input type="checkbox" id="c-edif" checked> Edificios</label>
+        <label class="chk"><input type="checkbox" id="c-calles" checked> Calles en relieve</label>
+        <label class="chk"><input type="checkbox" id="c-relieve"> Relieve del terreno ⛰️</label>
+        <p class="nota" id="nota-relieve" style="display:none">Con relieve la maqueta es cuadrada. Elevación: modelo Copernicus de ~90 m de resolución, vía Open-Meteo.</p>
+
+        <h3>Descargar STL</h3>
+        <div class="descargas">
+          <button class="prin" id="d-todo">⬇ Maqueta completa</button>
+          <div class="fila">
+            <button id="d-base">Solo base</button>
+            <button id="d-calles">Solo calles</button>
+            <button id="d-edif">Solo edificios</button>
+          </div>
+        </div>
+        <p class="nota">Las piezas sueltas comparten origen de coordenadas: impórtalas juntas en el laminador y asigna un filamento a cada una para imprimir en varios colores.</p>
+        <button id="gen" style="display:none"></button>
+      </aside>
+
+      <div>
+        <div class="visor"><div id="vista"></div></div>
+        <div class="stats">
+          <div><b id="s-ed">–</b>edificios</div>
+          <div><b id="s-ca">–</b>tramos de calle</div>
+          <div><b id="s-tri">–</b>triángulos</div>
+          <div><b id="s-mb">–</b>tamaño STL</div>
+          <div><b id="s-tam">–</b>huella</div>
+        </div>
+        <p class="nota">🖱️ Arrastra para girar, rueda para hacer zoom, clic derecho para desplazar.</p>
+      </div>
+    </div>
+
+    <section class="info">
+      <article>
+        <h2>🏢 ¿De dónde sale la altura?</h2>
+        <p>OpenStreetMap guarda para muchos edificios su altura (<code>height</code>) o su número de plantas (<code>building:levels</code>). Si está, se usa: plantas × 3,1 m. Si no, se estima por el tipo de edificio (casa, bloque, iglesia…) con una pequeña variación para que no quede todo plano. Cuanto mejor esté cartografiado tu barrio, más fiel será la maqueta.</p>
+      </article>
+      <article>
+        <h2>🖨️ Consejos de impresión</h2>
+        <ul>
+          <li>Boquilla de 0,4 mm y capa de 0,12–0,16 mm para que salgan los detalles.</li>
+          <li>Las calles miden como mínimo 0,5 mm de ancho y los edificios 0,8 mm de alto, para que sean imprimibles.</li>
+          <li>Sin soportes: todo crece desde la base.</li>
+          <li>Truco a dos colores: base y calles en gris oscuro, edificios en blanco.</li>
+        </ul>
+      </article>
+      <article>
+        <h2>⚙️ Cómo se construye</h2>
+        <p>Cada edificio es un polígono que se extruye a su altura a escala, hundido 0,2 mm en la base para que quede soldado. Las calles son prismas a lo largo de cada tramo. El relieve es una malla cerrada creada con una rejilla de 36×36 elevaciones e interpolación bilineal. El STL se genera en tu navegador, en milímetros, con Z hacia arriba.</p>
+        <p class="nota">Datos © OpenStreetMap contributors (ODbL) · Elevación: Copernicus DEM vía Open-Meteo.</p>
+      </article>
+    </section>
+  </div>
+  <script type="module" src="maqueta.js"></script>
+</body>
+</html>
