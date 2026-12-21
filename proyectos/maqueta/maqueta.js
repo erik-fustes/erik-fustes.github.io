@@ -15,13 +15,13 @@ const ANCHO_M = { motorway: 22, trunk: 18, primary: 14, secondary: 12, tertiary:
 
 const S = {
   centro: [43.3236, -1.9853], nombre: "Donostia", radio: 500, tam: 120, exag: 1.5, base: 3,
-  forma: "circulo", calles: true, edificios: true, relieve: false, osm: null, elev: null,
+  forma: "circulo", calles: true, edificios: true, relieve: false, colores: true, osm: null, elev: null,
 };
 
 // ---------- Descarga ----------
 // ---------- Datos: teselas vectoriales de OpenFreeMap (OpenMapTiles) ----------
 async function datosOSM(lat, lon, r) {
-  return Teselas.cargar(lat, lon, r, { capas: ["building", "transportation"], onEstado: estado });
+  return Teselas.cargar(lat, lon, r, { capas: ["building", "transportation", "water", "park", "landcover"], onEstado: estado });
 }
 
 // Elevación del terreno: Terrain Tiles de AWS (formato Terrarium, datos abiertos, sin clave ni límite).
@@ -105,7 +105,7 @@ function construir() {
   };
 
   // Relieve: altura del terreno (mm sobre la cara superior de la base) en cualquier punto
-  let terreno = () => 0;
+  let terreno = () => 0, elevM = null, eMin = 0, eMax = 0;
   if (S.relieve && S.elev) {
     const e = S.elev, mn = Math.min(...e);
     const zt = e.map(v => (v - mn) * s * exag);
@@ -116,6 +116,8 @@ function construir() {
       const z = (a, b) => zt[b * G + a];
       return (z(i, j) * (1 - u) + z(i + 1, j) * u) * (1 - v) + (z(i, j + 1) * (1 - u) + z(i + 1, j + 1) * u) * v;
     };
+    eMin = mn; eMax = Math.max(...e);
+    elevM = (x, y) => terreno(x, y) / (s * exag) + mn;            // metros sobre el nivel del mar
   }
 
   const partes = { base: [], calles: [], edificios: [] };
@@ -173,7 +175,7 @@ function construir() {
       partes.calles.push(g); nCa++;
     }
   }
-  return { partes, nEd, nCa };
+  return { partes, nEd, nCa, s, half, tam, circ, elevM, eMin, eMax };
 }
 
 // Base con relieve: superficie superior a partir de la rejilla + paredes + fondo (malla cerrada)
@@ -197,6 +199,9 @@ function baseRelieve(tam, base, terreno) {
     tri([x0, y0, 0], [x1, y1, 0], [x1, y0, 0]); tri([x0, y0, 0], [x0, y1, 0], [x1, y1, 0]);
   }
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+  const uv = new Float32Array(pos.length / 3 * 2);
+  for (let i = 0, k = 0; i < pos.length; i += 3, k += 2) { uv[k] = (pos[i] + half) / tam; uv[k + 1] = (pos[i + 1] + half) / tam; }
+  g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
   return g;
 }
 
@@ -248,6 +253,42 @@ function resize() { const w = view.clientWidth, h = Math.round(w * 0.75); render
 window.addEventListener("resize", resize);
 (function loop() { controls.update(); renderer.render(scene, camera); requestAnimationFrame(loop); })();
 
+// ---------- Color del terreno (solo vista previa: el STL no guarda color) ----------
+// Tinte hipsométrico relativo a la zona + agua en azul + parques y bosques en verde.
+const RAMPA = [[0, [183, 207, 149]], [0.25, [203, 213, 155]], [0.5, [216, 196, 142]], [0.75, [185, 155, 114]], [1, [239, 234, 226]]];
+function colorRampa(t) {
+  t = Math.max(0, Math.min(1, t));
+  for (let i = 1; i < RAMPA.length; i++) if (t <= RAMPA[i][0]) {
+    const [t0, a] = RAMPA[i - 1], [t1, b] = RAMPA[i], k = (t - t0) / (t1 - t0);
+    return a.map((v, j) => Math.round(v + (b[j] - v) * k));
+  }
+  return RAMPA[RAMPA.length - 1][1];
+}
+function texturaTerreno(m) {
+  const N = 1024, cv = document.createElement("canvas"); cv.width = cv.height = N;
+  const g = cv.getContext("2d");
+  if (m.elevM) {                                      // relieve coloreado por altura
+    const R = 160, small = document.createElement("canvas"); small.width = small.height = R;
+    const sg = small.getContext("2d"), img = sg.createImageData(R, R), rango = Math.max(40, m.eMax - m.eMin);
+    for (let py = 0; py < R; py++) for (let px = 0; px < R; px++) {
+      const x = (px + 0.5) / R * m.tam - m.half, y = m.half - (py + 0.5) / R * m.tam;
+      const c = colorRampa((m.elevM(x, y) - m.eMin) / rango), o = (py * R + px) * 4;
+      img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255;
+    }
+    sg.putImageData(img, 0, 0); g.imageSmoothingEnabled = true; g.drawImage(small, 0, 0, N, N);
+  } else { g.fillStyle = "#ddd6c8"; g.fillRect(0, 0, N, N); }
+  const px = ([x, y]) => [(x * m.s + m.half) / m.tam * N, (m.half - y * m.s) / m.tam * N];
+  const pintar = (q, col) => {
+    g.beginPath();
+    for (const r of q.anillos) { r.forEach((p, i) => { const [a, b] = px(p); i ? g.lineTo(a, b) : g.moveTo(a, b); }); g.closePath(); }
+    g.fillStyle = col; g.fill("evenodd");
+  };
+  for (const q of S.osm.poligonos) if (q.capa === "park" || (q.capa === "landcover" && ["wood", "grass", "farmland"].includes(q.props.class))) pintar(q, "rgba(120, 176, 100, .85)");
+  for (const q of S.osm.poligonos) if (q.capa === "water" && q.props.brunnel !== "tunnel") pintar(q, "#7fb2d4");
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+  return tex;
+}
+
 function mostrar() {
   if (!S.osm) return;
   const t0 = performance.now();
@@ -255,12 +296,19 @@ function mostrar() {
   modelo = construir();
   grupo = new THREE.Group();
   let tris = 0;
+  const tex = S.colores ? texturaTerreno(modelo) : null;
   for (const [k, geoms] of Object.entries(modelo.partes)) {
     if (!geoms.length) continue;
     // Para la vista previa unimos en una sola malla por parte (mucho más rápido de dibujar)
-    const merged = mergeSimple(geoms);
+    const merged = k === "base" && geoms.length === 1 ? geoms[0] : mergeSimple(geoms);
     tris += merged.attributes.position.count / 3;
-    grupo.add(new THREE.Mesh(merged, MAT[k]));
+    const mat = (k === "base" && tex && merged.attributes.uv && modelo.elevM) ? new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 }) : MAT[k];
+    grupo.add(new THREE.Mesh(merged, mat));
+  }
+  if (tex && !modelo.elevM) {                         // base plana: "piel" de color justo encima
+    const piel = modelo.circ ? new THREE.CircleGeometry(modelo.half, 128) : new THREE.PlaneGeometry(modelo.tam, modelo.tam);
+    piel.translate(0, 0, S.base + 0.03);
+    grupo.add(new THREE.Mesh(piel, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 })));
   }
   scene.add(grupo);
   const mb = (84 + tris * 50) / 1048576;
@@ -349,6 +397,7 @@ document.querySelectorAll("[data-forma]").forEach(b => b.onclick = () => {
 });
 $("c-calles").onchange = e => { S.calles = e.target.checked; mostrar(); };
 $("c-edif").onchange = e => { S.edificios = e.target.checked; mostrar(); };
+$("c-color").onchange = e => { S.colores = e.target.checked; mostrar(); };
 $("c-relieve").onchange = e => {
   S.relieve = e.target.checked;
   sel && sel.setForma(S.forma === "circulo" && !S.relieve ? "circulo" : "cuadrado");
